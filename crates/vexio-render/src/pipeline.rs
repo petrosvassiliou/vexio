@@ -1921,10 +1921,5 @@ fn monotonic_now_ms() -> f64 {
 
 #[cfg(target_arch = "wasm32")]
 fn monotonic_now_ms() -> f64 {
-    if let Some(win) = web_sys::window() {
-        if let Some(perf) = win.performance() {
-            return perf.now();
-        }
-    }
     0.0
 }

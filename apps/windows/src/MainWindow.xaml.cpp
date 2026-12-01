@@ -214,7 +214,14 @@ void MainWindow::ConfigureCustomTitleBar() {
                 auto titleBar = appWindow.TitleBar();
                 titleBar.ButtonBackgroundColor(Colors::Transparent());
                 titleBar.ButtonInactiveBackgroundColor(Colors::Transparent());
-                titleBar.ButtonForegroundColor(Colors::White());
+                titleBar.ButtonForegroundColor(
+                    m_lightThemeActive
+                        ? Windows::UI::ColorHelper::FromArgb(0xFF, 0x0F, 0x17, 0x2A)
+                        : Colors::White());
+                titleBar.ButtonInactiveForegroundColor(
+                    m_lightThemeActive
+                        ? Windows::UI::ColorHelper::FromArgb(0xFF, 0x64, 0x74, 0x8B)
+                        : Windows::UI::ColorHelper::FromArgb(0xFF, 0x94, 0xA3, 0xB8));
             }
         }
     }
@@ -1384,7 +1391,7 @@ void MainWindow::RefreshStencilList() {
     }
 }
 
-void MainWindow::OnStencilSearchTextChanged(IInspectable const&, TextChangedEventArgs const&) {
+void MainWindow::OnStencilSearchTextChanged(AutoSuggestBox const&, AutoSuggestBoxTextChangedEventArgs const&) {
     RefreshStencilList();
 }
 
@@ -2388,21 +2395,8 @@ void MainWindow::OnFitToWindowClick(IInspectable const&, RoutedEventArgs const&)
 // ===========================================================================
 // Ribbon Tabs, Workstation Dock Toggles & All 16 Active Drawing Tools
 // ===========================================================================
-void MainWindow::OnRibbonTabChanged(IInspectable const& sender, RoutedEventArgs const&) {
-    if (!m_isInitialized) return;
-
-    auto radio = sender.try_as<RadioButton>();
-    if (!radio) return;
-    const hstring tag = unbox_value_or<hstring>(radio.Tag(), L"Home");
-
-    RibbonPanelHome().Visibility(tag == L"Home" ? Visibility::Visible : Visibility::Collapsed);
-    RibbonPanelInsert().Visibility(tag == L"Insert" ? Visibility::Visible : Visibility::Collapsed);
-    RibbonPanelDesign().Visibility(tag == L"Design" ? Visibility::Visible : Visibility::Collapsed);
-    RibbonPanelData().Visibility(tag == L"Data" ? Visibility::Visible : Visibility::Collapsed);
-    RibbonPanelProcess().Visibility(tag == L"Process" ? Visibility::Visible : Visibility::Collapsed);
-    RibbonPanelReview().Visibility(tag == L"Review" ? Visibility::Visible : Visibility::Collapsed);
-    RibbonPanelView().Visibility(tag == L"View" ? Visibility::Visible : Visibility::Collapsed);
-    RibbonPanelDeveloper().Visibility(tag == L"Developer" ? Visibility::Visible : Visibility::Collapsed);
+void MainWindow::OnRibbonTabChanged(IInspectable const&, RoutedEventArgs const&) {
+    // Native WinUI 3 MenuBar + CommandBar replaces multi-panel ribbon tabs.
 }
 
 void MainWindow::SetActiveTool(ActiveCanvasTool tool) {
@@ -2706,15 +2700,30 @@ void MainWindow::OnAddVertGuideClick(IInspectable const&, RoutedEventArgs const&
 }
 
 void MainWindow::OnTouchMouseModeToggle(IInspectable const&, RoutedEventArgs const&) {
-    m_touchMode = QatTouchMouseToggle().IsChecked().GetBoolean();
-    TouchModeLabel().Text(m_touchMode ? L"Touch" : L"Mouse");
-    RibbonBodyRow().Height(GridLength{m_touchMode ? 104.0 : 88.0, GridUnitType::Pixel});
+    m_touchMode = QatTouchMouseToggle().IsChecked();
+    CommandBarCardBorder().Padding(m_touchMode ? Thickness{10.0, 6.0, 10.0, 6.0} : Thickness{8.0, 2.0, 8.0, 2.0});
 }
 
 void MainWindow::OnThemeModeToggleClick(IInspectable const&, RoutedEventArgs const&) {
     m_lightThemeActive = !m_lightThemeActive;
     RootWorkstationGrid().RequestedTheme(m_lightThemeActive ? ElementTheme::Light : ElementTheme::Dark);
     ThemeModeLabel().Text(m_lightThemeActive ? L"Light UI" : L"Dark UI");
+    if (const HWND hwnd = GetNativeWindowHandle(); hwnd != nullptr) {
+        const WindowId windowId = GetWindowIdFromWindow(hwnd);
+        if (const auto appWindow = Microsoft::UI::Windowing::AppWindow::GetFromWindowId(windowId)) {
+            if (Microsoft::UI::Windowing::AppWindowTitleBar::IsCustomizationSupported()) {
+                auto titleBar = appWindow.TitleBar();
+                titleBar.ButtonForegroundColor(
+                    m_lightThemeActive
+                        ? Windows::UI::ColorHelper::FromArgb(0xFF, 0x0F, 0x17, 0x2A)
+                        : Colors::White());
+                titleBar.ButtonInactiveForegroundColor(
+                    m_lightThemeActive
+                        ? Windows::UI::ColorHelper::FromArgb(0xFF, 0x64, 0x74, 0x8B)
+                        : Windows::UI::ColorHelper::FromArgb(0xFF, 0x94, 0xA3, 0xB8));
+            }
+        }
+    }
     RebuildRulerTicks();
     RefreshShapeSheetSectionRows();
 }
@@ -2730,7 +2739,7 @@ void MainWindow::OnToggleLeftStencilDockClick(IInspectable const&, RoutedEventAr
 
 void MainWindow::OnToggleRightTaskPanesClick(IInspectable const&, RoutedEventArgs const&) {
     m_rightTaskPaneOpen = !m_rightTaskPaneOpen;
-    RightTaskPaneColumn().Width(GridLength{m_rightTaskPaneOpen ? 328.0 : 0.0, GridUnitType::Pixel});
+    RightTaskPaneColumn().Width(GridLength{m_rightTaskPaneOpen ? 336.0 : 0.0, GridUnitType::Pixel});
     RightTaskPaneBorder().Visibility(m_rightTaskPaneOpen ? Visibility::Visible : Visibility::Collapsed);
     ViewTaskPanesToggle().IsChecked(m_rightTaskPaneOpen);
     AttachOrResizeDx12SwapChain();
@@ -2754,7 +2763,7 @@ void MainWindow::OnToggleShapeSheetClick(IInspectable const&, RoutedEventArgs co
 
 void MainWindow::OnViewRulersChanged(IInspectable const&, RoutedEventArgs const&) {
     if (!m_isInitialized) return;
-    const bool show = ViewRulersCheck().IsChecked().GetBoolean();
+    const bool show = ViewRulersCheck().IsChecked();
     TopRulerRow().Height(GridLength{show ? 24.0 : 0.0, GridUnitType::Pixel});
     LeftRulerColumn().Width(GridLength{show ? 24.0 : 0.0, GridUnitType::Pixel});
     HorizontalRulerBorder().Visibility(show ? Visibility::Visible : Visibility::Collapsed);
@@ -2765,14 +2774,14 @@ void MainWindow::OnViewRulersChanged(IInspectable const&, RoutedEventArgs const&
 
 void MainWindow::OnViewGridChanged(IInspectable const&, RoutedEventArgs const&) {
     if (!m_isInitialized || !m_doc) return;
-    const bool show = ViewGridCheck().IsChecked().GetBoolean();
+    const bool show = ViewGridCheck().IsChecked();
     (void)m_doc.SetCellFormula(m_activePageId, 0, "PageGridVisible", show ? "TRUE" : "FALSE", true);
     PresentViewportFrame();
 }
 
 void MainWindow::OnViewAutoConnectChanged(IInspectable const&, RoutedEventArgs const&) {
     if (!m_isInitialized) return;
-    const bool enabled = ViewAutoConnectCheck().IsChecked().GetBoolean();
+    const bool enabled = ViewAutoConnectCheck().IsChecked();
     CanvasOverlayHudText().Text(enabled
         ? L"Select Tool • Dynamic Glue & AutoConnect Active"
         : L"Select Tool • Manual Glue Mode");
@@ -2780,7 +2789,7 @@ void MainWindow::OnViewAutoConnectChanged(IInspectable const&, RoutedEventArgs c
 
 void MainWindow::OnViewSmartGuidesChanged(IInspectable const&, RoutedEventArgs const&) {
     if (!m_isInitialized) return;
-    m_smartGuidesEnabled = ViewSmartGuidesCheck().IsChecked().GetBoolean();
+    m_smartGuidesEnabled = ViewSmartGuidesCheck().IsChecked();
     if (m_viewport) {
         (void)m_viewport.SetSmartGuides(m_smartGuidesEnabled);
     }
@@ -3078,7 +3087,7 @@ void MainWindow::OnInsertCadDrawingClick(IInspectable const&, RoutedEventArgs co
 
 void MainWindow::OnLockCadScaleClick(IInspectable const&, RoutedEventArgs const&) {
     if (!m_doc) return;
-    const bool locked = LockCadScaleToggle().IsChecked().GetBoolean();
+    const bool locked = LockCadScaleToggle().IsChecked();
     const std::string_view slug = m_metricUnits ? "1:100" : "1/4_in_ft";
     const auto res = m_doc.ApplyCadScale(m_activePageId, slug, locked);
     if (res.ok()) {
@@ -3605,7 +3614,7 @@ void MainWindow::OnClearPageInkClick(IInspectable const&, RoutedEventArgs const&
 }
 
 void MainWindow::OnToggleMarkupOverlayClick(IInspectable const&, RoutedEventArgs const&) {
-    const bool visible = ShowMarkupOverlayToggle().IsChecked().GetBoolean();
+    const bool visible = ShowMarkupOverlayToggle().IsChecked();
     for (auto& layer : m_layers) {
         if (layer.name == L"Markup & Ink") {
             layer.visible = visible;
@@ -5146,62 +5155,53 @@ void MainWindow::DetectOsLocaleAndUnits() {
 void MainWindow::ApplyLanguageStrings() {
     struct UiLangPack {
         const wchar_t* file;
-        const wchar_t* home;
+        const wchar_t* edit;
+        const wchar_t* view;
         const wchar_t* insert;
-        const wchar_t* design;
+        const wchar_t* format;
+        const wchar_t* arrange;
         const wchar_t* data;
         const wchar_t* process;
         const wchar_t* review;
-        const wchar_t* view;
         const wchar_t* developer;
-        const wchar_t* exportMenu;
-        const wchar_t* helpMenu;
+        const wchar_t* help;
         const wchar_t* updates;
         const wchar_t* importStencil;
         const wchar_t* continueCanvas;
         const wchar_t* startHero;
         const wchar_t* searchHint;
-        const wchar_t* saveDoc;
-        const wchar_t* saveAs;
-        const wchar_t* saveAsShort;
         const wchar_t* renameShort;
     };
 
     static constexpr UiLangPack kEn{
-        L"File", L"Home", L"Insert", L"Design", L"Data", L"Process", L"Review", L"View", L"Developer",
-        L"Export ▾", L"Help & Updates ▾", L"Updates", L"+ Import Visio Stencil (.vssx / .vss)",
-        L"← Continue to Canvas", L"Start or Open a Diagram Inside Vexio", L"Search 756+ shapes in 33 packs...",
-        L"Save (Ctrl+S)", L"Save As… (Ctrl+Shift+S)", L"Save As…", L"Rename"
+        L"File", L"Edit", L"View", L"Insert", L"Format", L"Arrange", L"Data", L"Process", L"Review", L"Developer", L"Help",
+        L"Updates", L"+ Stencil / .zip",
+        L"← Continue to Canvas", L"Start or Open a Diagram Inside Vexio", L"Search 756+ shapes in 33 packs...", L"Rename"
     };
     static constexpr UiLangPack kDe{
-        L"Datei", L"Start", L"Einfügen", L"Entwurf", L"Daten", L"Prozess", L"Überprüfen", L"Ansicht", L"Entwickler",
-        L"Exportieren ▾", L"Hilfe & Updates ▾", L"Updates", L"+ Visio-Schablone importieren (.vssx)",
-        L"← Weiter zur Zeichenfläche", L"Diagramm in Vexio erstellen oder öffnen", L"756+ Formen in 33 Paketen suchen...",
-        L"Speichern (Ctrl+S)", L"Speichern unter… (Ctrl+Shift+S)", L"Speichern unter…", L"Umbenennen"
+        L"Datei", L"Bearbeiten", L"Ansicht", L"Einfügen", L"Format", L"Anordnen", L"Daten", L"Prozess", L"Überprüfen", L"Entwickler", L"Hilfe",
+        L"Updates", L"+ Schablone / .zip",
+        L"← Weiter zur Zeichenfläche", L"Diagramm in Vexio erstellen oder öffnen", L"756+ Formen in 33 Paketen suchen...", L"Umbenennen"
     };
     static constexpr UiLangPack kIt{
-        L"File", L"Home", L"Inserisci", L"Progettazione", L"Dati", L"Processo", L"Revisione", L"Visualizza", L"Sviluppo",
-        L"Esporta ▾", L"Aiuto e Aggiornamenti ▾", L"Aggiorna", L"+ Importa Stencil Visio (.vssx)",
-        L"← Vai al foglio di disegno", L"Crea o apri un diagramma in Vexio", L"Cerca oltre 756 forme in 33 pacchetti...",
-        L"Salva (Ctrl+S)", L"Salva con nome… (Ctrl+Shift+S)", L"Salva con nome…", L"Rinomina"
+        L"File", L"Modifica", L"Visualizza", L"Inserisci", L"Formato", L"Disponi", L"Dati", L"Processo", L"Revisione", L"Sviluppo", L"Aiuto",
+        L"Aggiorna", L"+ Stencil / .zip",
+        L"← Vai al foglio di disegno", L"Crea o apri un diagramma in Vexio", L"Cerca oltre 756 forme in 33 pacchetti...", L"Rinomina"
     };
     static constexpr UiLangPack kFr{
-        L"Fichier", L"Accueil", L"Insertion", L"Création", L"Données", L"Processus", L"Révision", L"Affichage", L"Développeur",
-        L"Exporter ▾", L"Aide & Mises à jour ▾", L"Mises à jour", L"+ Importer gabarit Visio (.vssx)",
-        L"← Continuer vers le dessin", L"Créer ou ouvrir un diagramme dans Vexio", L"Rechercher 756+ formes dans 33 gabarits...",
-        L"Enregistrer (Ctrl+S)", L"Enregistrer sous… (Ctrl+Shift+S)", L"Enregistrer sous…", L"Renommer"
+        L"Fichier", L"Édition", L"Affichage", L"Insertion", L"Format", L"Organiser", L"Données", L"Processus", L"Révision", L"Développeur", L"Aide",
+        L"Mises à jour", L"+ Gabarit / .zip",
+        L"← Continuer vers le dessin", L"Créer ou ouvrir un diagramme dans Vexio", L"Rechercher 756+ formes dans 33 gabarits...", L"Renommer"
     };
     static constexpr UiLangPack kEs{
-        L"Archivo", L"Inicio", L"Insertar", L"Diseño", L"Datos", L"Proceso", L"Revisar", L"Vista", L"Programador",
-        L"Exportar ▾", L"Ayuda y Actualizaciones ▾", L"Actualizar", L"+ Importar galería Visio (.vssx)",
-        L"← Continuar al lienzo", L"Crear o abrir un diagrama en Vexio", L"Buscar más de 756 formas en 33 paquetes...",
-        L"Guardar (Ctrl+S)", L"Guardar como… (Ctrl+Shift+S)", L"Guardar como…", L"Renombrar"
+        L"Archivo", L"Editar", L"Vista", L"Insertar", L"Formato", L"Organizar", L"Datos", L"Proceso", L"Revisar", L"Programador", L"Ayuda",
+        L"Actualizar", L"+ Galería / .zip",
+        L"← Continuar al lienzo", L"Crear o abrir un diagrama en Vexio", L"Buscar más de 756 formas en 33 paquetes...", L"Renombrar"
     };
     static constexpr UiLangPack kEl{
-        L"Αρχείο", L"Κεντρική", L"Εισαγωγή", L"Σχεδίαση", L"Δεδομένα", L"Διαδικασία", L"Αναθεώρηση", L"Προβολή", L"Προγραμματιστής",
-        L"Εξαγωγή ▾", L"Βοήθεια & Ενημερώσεις ▾", L"Ενημερώσεις", L"+ Εισαγωγή Stencil Visio (.vssx)",
-        L"← Συνέχεια στον καμβά", L"Δημιουργία ή άνοιγμα διαγράμματος στο Vexio", L"Αναζήτηση 756+ σχημάτων σε 33 συλλογές...",
-        L"Αποθήκευση (Ctrl+S)", L"Αποθήκευση ως… (Ctrl+Shift+S)", L"Αποθήκευση ως…", L"Μετονομασία"
+        L"Αρχείο", L"Επεξεργασία", L"Προβολή", L"Εισαγωγή", L"Μορφή", L"Διάταξη", L"Δεδομένα", L"Διαδικασία", L"Αναθεώρηση", L"Προγραμματιστής", L"Βοήθεια",
+        L"Ενημερώσεις", L"+ Stencil / .zip",
+        L"← Συνέχεια στον καμβά", L"Δημιουργία ή άνοιγμα διαγράμματος στο Vexio", L"Αναζήτηση 756+ σχημάτων σε 33 συλλογές...", L"Μετονομασία"
     };
 
     const UiLangPack* pack = &kEn;
@@ -5211,23 +5211,22 @@ void MainWindow::ApplyLanguageStrings() {
     else if (m_languageCode == "es") pack = &kEs;
     else if (m_languageCode == "el" || m_languageCode == "gr") pack = &kEl;
 
-    FileTabLabelText().Text(pack->file);
-    RibbonTabHome().Content(box_value(pack->home));
-    RibbonTabInsert().Content(box_value(pack->insert));
-    RibbonTabDesign().Content(box_value(pack->design));
-    RibbonTabData().Content(box_value(pack->data));
-    RibbonTabProcess().Content(box_value(pack->process));
-    RibbonTabReview().Content(box_value(pack->review));
-    RibbonTabView().Content(box_value(pack->view));
-    RibbonTabDeveloper().Content(box_value(pack->developer));
-    TopExportMenuLabel().Text(pack->exportMenu);
-    TopHelpMenuLabel().Text(pack->helpMenu);
+    MenuFile().Title(pack->file);
+    MenuEdit().Title(pack->edit);
+    MenuView().Title(pack->view);
+    MenuInsert().Title(pack->insert);
+    MenuFormat().Title(pack->format);
+    MenuArrange().Title(pack->arrange);
+    MenuData().Title(pack->data);
+    MenuProcess().Title(pack->process);
+    MenuReview().Title(pack->review);
+    MenuDeveloper().Title(pack->developer);
+    MenuHelp().Title(pack->help);
     CheckUpdatesTitleLabel().Text(pack->updates);
     ImportStencilDockLabel().Text(pack->importStencil);
     BackstageReturnLabel().Text(pack->continueCanvas);
     BackstageHeroHeading().Text(pack->startHero);
     StencilSearchBox().PlaceholderText(pack->searchHint);
-    QatSaveAsLabel().Text(pack->saveAsShort);
     BottomRenamePageLabel().Text(pack->renameShort);
 }
 
@@ -5396,57 +5395,18 @@ void MainWindow::OnDocumentTitleEditLostFocus(IInspectable const&, RoutedEventAr
 }
 
 // ===========================================================================
-// Chrome-Style Hover-to-Switch Open Top Menus & Collapsible Visio Ribbon
+// Native WinUI 3 MenuBar & Collapsible Fluent CommandBar Card
 // ===========================================================================
-void MainWindow::OnTopFlyoutOpened(IInspectable const& sender, IInspectable const&) {
-    if (sender == TopExportMenuFlyout()) {
-        m_openTopMenuTag = L"ExportMenu";
-    } else if (sender == TopHelpMenuFlyout()) {
-        m_openTopMenuTag = L"HelpMenu";
-    }
-}
-
-void MainWindow::OnTopFlyoutClosed(IInspectable const& sender, IInspectable const&) {
-    if (sender == TopExportMenuFlyout() && m_openTopMenuTag == L"ExportMenu") {
-        m_openTopMenuTag.clear();
-    } else if (sender == TopHelpMenuFlyout() && m_openTopMenuTag == L"HelpMenu") {
-        m_openTopMenuTag.clear();
-    }
-}
-
-void MainWindow::OnTopMenuPointerEntered(IInspectable const& sender, PointerRoutedEventArgs const&) {
-    if (m_openTopMenuTag.empty()) {
-        return;
-    }
-    auto btn = sender.try_as<Button>();
-    if (!btn) return;
-    const hstring hoveredTag = unbox_value_or<hstring>(btn.Tag(), L"");
-    if (hoveredTag.empty() || hoveredTag == m_openTopMenuTag) {
-        return;
-    }
-
-    // Close currently open sibling menu/backstage and open hovered target immediately
-    TopExportMenuFlyout().Hide();
-    TopHelpMenuFlyout().Hide();
-    if (hoveredTag == L"FileMenu") {
-        InAppBackstageOverlay().Visibility(Visibility::Visible);
-        m_openTopMenuTag = L"FileMenu";
-    } else {
-        InAppBackstageOverlay().Visibility(Visibility::Collapsed);
-        if (hoveredTag == L"ExportMenu") {
-            m_openTopMenuTag = L"ExportMenu";
-            TopExportMenuFlyout().ShowAt(TopExportMenuButton());
-        } else if (hoveredTag == L"HelpMenu") {
-            m_openTopMenuTag = L"HelpMenu";
-            TopHelpMenuFlyout().ShowAt(TopHelpMenuButton());
-        }
-    }
-}
+void MainWindow::OnTopFlyoutOpened(IInspectable const&, IInspectable const&) {}
+void MainWindow::OnTopFlyoutClosed(IInspectable const&, IInspectable const&) {}
+void MainWindow::OnTopMenuPointerEntered(IInspectable const&, PointerRoutedEventArgs const&) {}
 
 void MainWindow::OnToggleRibbonCollapseClick(IInspectable const&, RoutedEventArgs const&) {
     m_ribbonCollapsed = !m_ribbonCollapsed;
-    RibbonBodyRow().Height(GridLength{m_ribbonCollapsed ? 0.0 : (m_touchMode ? 104.0 : 88.0), GridUnitType::Pixel});
-    RibbonBodyScrollViewer().Visibility(m_ribbonCollapsed ? Visibility::Collapsed : Visibility::Visible);
+    CommandBarCardBorder().Visibility(m_ribbonCollapsed ? Visibility::Collapsed : Visibility::Visible);
+    RibbonBodyRow().Height(m_ribbonCollapsed
+        ? GridLength{0.0, GridUnitType::Pixel}
+        : GridLength{1.0, GridUnitType::Auto});
     RibbonCollapseGlyphText().Text(m_ribbonCollapsed ? L"⌄" : L"⌃");
     AttachOrResizeDx12SwapChain();
 }
@@ -5765,7 +5725,7 @@ fire_and_forget MainWindow::ShowOfficialStencilCatalogDialogAsync() {
     }
 
     Windows::Web::Http::HttpClient client{};
-    client.DefaultRequestHeaders().UserAgent().TryParseAdd(L"Vexio-Windows/0.9.6-beta");
+    client.DefaultRequestHeaders().UserAgent().TryParseAdd(L"Vexio-Windows/0.9.7-beta");
     uint32_t installedCount = 0;
 
     for (auto const& target : targets) {
@@ -6027,7 +5987,7 @@ void MainWindow::OnCheckUpdatesClick(IInspectable const&, RoutedEventArgs const&
 }
 
 fire_and_forget MainWindow::CheckForUpdatesAsync(bool userInitiated) {
-    constexpr std::wstring_view kCurrentVersion = L"0.9.6-beta";
+    constexpr std::wstring_view kCurrentVersion = L"0.9.7-beta";
     const auto weakSelf = get_weak();
 
     if (userInitiated) {
@@ -6041,7 +6001,7 @@ fire_and_forget MainWindow::CheckForUpdatesAsync(bool userInitiated) {
 
     try {
         Windows::Web::Http::HttpClient client{};
-        client.DefaultRequestHeaders().UserAgent().TryParseAdd(L"Vexio-Windows/0.9.6-beta");
+        client.DefaultRequestHeaders().UserAgent().TryParseAdd(L"Vexio-Windows/0.9.7-beta");
         client.DefaultRequestHeaders().Accept().TryParseAdd(L"application/vnd.github+json");
 
         const Uri apiUri{L"https://api.github.com/repos/petrosvassiliou/vexio/releases"};
@@ -6050,7 +6010,7 @@ fire_and_forget MainWindow::CheckForUpdatesAsync(bool userInitiated) {
         Windows::Data::Json::JsonArray releasesArr{nullptr};
         if (Windows::Data::Json::JsonArray::TryParse(body, releasesArr) && releasesArr.Size() > 0) {
             const auto relObj = releasesArr.GetObjectAt(0);
-            latestTag = relObj.GetNamedString(L"tag_name", L"v0.9.6-beta").c_str();
+            latestTag = relObj.GetNamedString(L"tag_name", L"v0.9.7-beta").c_str();
             releaseUrl = relObj.GetNamedString(L"html_url", releaseUrl).c_str();
             if (relObj.HasKey(L"assets")) {
                 const auto assets = relObj.GetNamedArray(L"assets");
@@ -6112,15 +6072,15 @@ fire_and_forget MainWindow::CheckForUpdatesAsync(bool userInitiated) {
         }
     } else {
         self->BackstageUpdateStatusText().Text(hstring{
-            std::format(L"Vexio is up to date ({}).", latestTag.empty() ? L"v0.9.6-beta" : latestTag)
+            std::format(L"Vexio is up to date ({}).", latestTag.empty() ? L"v0.9.7-beta" : latestTag)
         });
         if (userInitiated) {
             ContentDialog dlg{};
             dlg.XamlRoot(self->RootWorkstationGrid().XamlRoot());
             dlg.Title(box_value(L"Vexio is Up to Date"));
             dlg.Content(box_value(hstring{std::format(
-                L"You are running the latest version of Vexio Professional ({}).",
-                latestTag.empty() ? L"v0.9.6-beta" : latestTag)}));
+                L"You are running the latest version of Vexio ({}).",
+                latestTag.empty() ? L"v0.9.7-beta" : latestTag)}));
             dlg.PrimaryButtonText(L"View Release Notes");
             dlg.CloseButtonText(L"OK");
             dlg.DefaultButton(ContentDialogButton::Close);

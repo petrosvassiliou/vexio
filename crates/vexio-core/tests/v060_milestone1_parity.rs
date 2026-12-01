@@ -177,7 +177,7 @@ fn v060_vba_vertices_comments_hyperlinks_wizards_and_cad_c_abi_roundtrip() {
         );
 
         let desc_c = CString::new("Runbook").unwrap();
-        let addr_c = CString::new("https://vexio-chromeos.web.app/docs").unwrap();
+        let addr_c = CString::new("https://docs.vexio.dev/guide").unwrap();
         let sub_c = CString::new("").unwrap();
         let tip_c = CString::new("Primary ingress spline").unwrap();
         assert_eq!(
@@ -204,7 +204,7 @@ fn v060_vba_vertices_comments_hyperlinks_wizards_and_cad_c_abi_roundtrip() {
         );
         let state_json = take_buf_string(state_buf);
         assert!(state_json.contains("Primary ingress spline"));
-        assert!(state_json.contains("https://vexio-chromeos.web.app/docs"));
+        assert!(state_json.contains("https://docs.vexio.dev/guide"));
         assert!(state_json.contains("Verify failover SLA on Node-1"));
 
         assert_eq!(

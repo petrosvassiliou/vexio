@@ -3539,9 +3539,11 @@ pub fn export_drawio_xml(doc: &VisioDocument, compressed: bool) -> String {
         fg_pages
     };
 
-    let mut xml = String::from(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<mxfile host=\"Vexio\" agent=\"Vexio/0.9.6-beta\" version=\"24.7.17\" type=\"device\"",
-    );
+    let mut xml = String::from(concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<mxfile host=\"Vexio\" agent=\"Vexio/",
+        env!("CARGO_PKG_VERSION"),
+        "\" version=\"24.7.17\" type=\"device\""
+    ));
     if pages_to_export.len() > 1 {
         let _ = write!(xml, " pages=\"{}\"", pages_to_export.len());
     }
@@ -3597,9 +3599,11 @@ pub fn export_page_drawio_xml(doc: &VisioDocument, page_id: u32, compressed: boo
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| format!("page-{}", page.id));
     let model_xml = export_single_page_mxgraph_model(doc, page);
-    let mut xml = String::from(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<mxfile host=\"Vexio\" agent=\"Vexio/0.9.6-beta\" version=\"24.7.17\" type=\"device\">\n",
-    );
+    let mut xml = String::from(concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<mxfile host=\"Vexio\" agent=\"Vexio/",
+        env!("CARGO_PKG_VERSION"),
+        "\" version=\"24.7.17\" type=\"device\">\n"
+    ));
     if compressed {
         let _ = writeln!(
             xml,

@@ -9,33 +9,7 @@
 **/*.rs.bk
 
 # ------------------------------------------------------------------------------
-# 2. Node.js, Vite, WASM Bindgen & ChromeOS PWA Generated Outputs
-# ------------------------------------------------------------------------------
-**/node_modules/
-/apps/chromeos-pwa/dist/
-/apps/chromeos-pwa/public/wasm/
-/firebase/dist/
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-
-# ------------------------------------------------------------------------------
-# 3. Firebase CLI & Local Emulator Suite State / Debug Logs
-# ------------------------------------------------------------------------------
-.firebase/
-/**/.firebase/
-firebase-debug.log*
-firestore-debug.log*
-ui-debug.log*
-storage-debug.log*
-pubsub-debug.log*
-database-debug.log*
-auth-debug.log*
-firebase-export-*
-
-# ------------------------------------------------------------------------------
-# 4. Native Platform Build & Packaging Directories
+# 2. Native Platform Build & Packaging Directories
 # ------------------------------------------------------------------------------
 # Windows (WinUI 3 / Windows App SDK 1.6 / CMake / MSIX)
 /apps/windows/build/
@@ -46,7 +20,7 @@ firebase-export-*
 *.msixbundle
 *.appxsym
 
-# macOS (Swift 6 / AppKit + Liquid Glass / Metal / DMG)
+# macOS (Swift 6 / AppKit + SwiftUI / Metal / DMG)
 /apps/macos/.build/
 /apps/macos/.swiftpm/
 /apps/macos/build/
@@ -65,7 +39,7 @@ firebase-export-*
 *.dex
 
 # ------------------------------------------------------------------------------
-# 5. OS, Editor, Secrets & Workstation Home-Directory Hygiene
+# 3. OS, Editor, Secrets & Workstation Home-Directory Hygiene
 # ------------------------------------------------------------------------------
 .DS_Store
 **/.DS_Store
@@ -84,6 +58,11 @@ Thumbs.db
 *.jks
 *.keystore
 service-account*.json
+**/node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
 
 # Ignore Linux VM user-home dotfiles if repo root coincides with $HOME
 /.bash_history
@@ -110,13 +89,11 @@ service-account*.json
 /petrosvassiliou/
 
 # ------------------------------------------------------------------------------
-# 6. Explicitly Tracked Artifacts, Lockfiles & Workspace Rules
+# 4. Explicitly Tracked Artifacts, Lockfiles & Workspace Rules
 # ------------------------------------------------------------------------------
 !/Cargo.lock
 !/stencils/
 !/stencils/*.vssx
-!/apps/chromeos-pwa/public/stencils/
-!/apps/chromeos-pwa/public/stencils/*.vssx
 !/.agents/
 !/.agents/rules/
 !/.agents/rules/*.md
@@ -125,4 +102,3 @@ service-account*.json
 !/.github/
 !/.github/workflows/
 !/.github/workflows/*.yml
-!/firebase/.firebaserc

@@ -1,6 +1,5 @@
 //! Generates Vexio's built-in IP-clean OpenXML `.vssx` Stencil Packs onto disk
-//! for native platforms (`stencils/`) and ChromeOS PWA offline precaching
-//! (`apps/chromeos-pwa/public/stencils/`).
+//! for native platforms (`stencils/`).
 
 use std::fs;
 use std::path::Path;
@@ -30,10 +29,7 @@ fn main() {
         .parent()
         .and_then(|p| p.parent())
         .expect("resolve workspace root from CARGO_MANIFEST_DIR");
-    let dirs = [
-        repo_root.join("stencils"),
-        repo_root.join("apps/chromeos-pwa/public/stencils"),
-    ];
+    let dirs = [repo_root.join("stencils")];
     for d in &dirs {
         fs::create_dir_all(d).expect("create stencil output dir");
     }

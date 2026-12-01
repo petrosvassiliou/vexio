@@ -74,6 +74,9 @@ private struct MacWindowUnifiedTitlebarAccessor: NSViewRepresentable {
             if window.isDocumentEdited != session.hasUnsavedChanges {
                 window.isDocumentEdited = session.hasUnsavedChanges
             }
+            if window.representedURL != session.currentFileURL {
+                window.representedURL = session.currentFileURL
+            }
             if let appDel = NSApp.delegate as? VexioAppDelegate {
                 appDel.registerSession(session, window: window)
             }
@@ -110,16 +113,9 @@ private struct MacWindowUnifiedTitlebarAccessor: NSViewRepresentable {
 
     private static func configure(_ window: NSWindow) {
         UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 350])
-        if !window.styleMask.contains(.fullSizeContentView) {
-            window.styleMask.insert(.fullSizeContentView)
-        }
-        window.titleVisibility = .hidden
-        window.titlebarAppearsTransparent = true
-        if window.toolbar == nil {
-            let tb = NSToolbar(identifier: "app.vexio.unifiedHeaderToolbar")
-            window.toolbar = tb
-        }
-        window.toolbarStyle = .unifiedCompact
+        window.titleVisibility = .visible
+        window.titlebarAppearsTransparent = false
+        window.toolbarStyle = .unified
     }
 
     func makeNSView(context: Context) -> NSView {
@@ -446,7 +442,7 @@ public struct VexioWorkspaceView: View {
             }
     }
 
-    @AppStorage("vexio.macos.toolPaletteDocked") private var isToolPaletteDocked: Bool = false
+    @AppStorage("vexio.macos.toolPaletteDocked") private var isToolPaletteDocked: Bool = true
 
     private var workspaceGeometryContent: some View {
         GeometryReader { windowGeo in
@@ -457,24 +453,7 @@ public struct VexioWorkspaceView: View {
                     .frame(width: 0, height: 0)
 
                 VStack(spacing: 0) {
-                    // Unified Top Header (Inline Traffic Lights) + Classic Collapsible Visio Ribbon Strip
-                    VexioHeaderAndRibbonBar(
-                        session: session,
-                        i18n: i18n,
-                        updater: updater,
-                        isBackstagePresented: $isBackstagePresented,
-                        onRequestOpenFile: presentInWindowOpenFileSheet,
-                        onRequestSaveFile: presentInWindowSaveSheet,
-                        onRequestSaveAsFile: presentInWindowSaveAsSheet,
-                        onRequestImportStencil: presentInWindowImportStencilSheet,
-                        onRequestExport: triggerExport,
-                        onRequestDataVisualizerExport: triggerDataVisualizerXlsxExport,
-                        onRequestOffscreenPreview: generateAndShowOffscreenPreview
-                    )
-
-                    Divider()
-
-                    // Main Horizontal Split: Vibrancy Stencils | Live Metal Canvas + ShapeSheet | Vibrancy Inspector
+                    // Main Native macOS Split: Sidebar Stencils | Metal Canvas + ShapeSheet + Docked Status Bar | Inspector
                     HStack(spacing: 0) {
                         if session.showStencilNavigator {
                             VexioStencilNavigatorSidebar(
@@ -484,7 +463,7 @@ public struct VexioWorkspaceView: View {
                                 onRequestImportStencil: presentInWindowImportStencilSheet,
                                 onRequestOpenStencilCatalog: { isStencilCatalogPresented = true }
                             )
-                            .frame(width: isCompactStageManagerWidth ? 258 : 288)
+                            .frame(width: isCompactStageManagerWidth ? 248 : 272)
                             .transition(.move(edge: .leading).combined(with: .opacity))
 
                             Divider()
@@ -498,7 +477,7 @@ public struct VexioWorkspaceView: View {
                             Divider()
                         }
 
-                        // Center Column: Full-bleed Metal Canvas + Floating Liquid Glass Overlays + Collapsible ShapeSheet
+                        // Center Column: Full-bleed Metal Canvas + Collapsible ShapeSheet + Native macOS Bottom Status Bar
                         VStack(spacing: 0) {
                             ZStack(alignment: .topLeading) {
                                 MetalDiagramCanvas(session: session)
@@ -523,6 +502,9 @@ public struct VexioWorkspaceView: View {
                                 .frame(height: min(max(windowGeo.size.height * 0.30, 210), 310))
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
                             }
+
+                            Divider()
+                            nativeMacBottomStatusBar
                         }
 
                         if session.showInspectorSidebar {
@@ -538,7 +520,7 @@ public struct VexioWorkspaceView: View {
                                     pageSetupSheetPageId = targetPageId
                                 }
                             )
-                            .frame(width: isCompactStageManagerWidth ? 296 : 332)
+                            .frame(width: isCompactStageManagerWidth ? 290 : 320)
                             .transition(.move(edge: .trailing).combined(with: .opacity))
                         }
                     }
@@ -560,7 +542,23 @@ public struct VexioWorkspaceView: View {
                 }
             }
         }
-        .ignoresSafeArea(.container, edges: .top)
+        .navigationTitle(session.documentTitle)
+        .navigationSubtitle("\(session.sourceFormatExtension.uppercased()) • \(session.pages.filter { !$0.isBackgroundPage }.count) Page(s)")
+        .toolbar {
+            VexioNativeMacToolbarContent(
+                session: session,
+                i18n: i18n,
+                isBackstagePresented: $isBackstagePresented,
+                undoManager: undoManager,
+                onRequestOpenFile: presentInWindowOpenFileSheet,
+                onRequestSaveFile: presentInWindowSaveSheet,
+                onRequestSaveAsFile: presentInWindowSaveAsSheet,
+                onRequestImportStencil: presentInWindowImportStencilSheet,
+                onRequestExport: triggerExport,
+                onRequestDataVisualizerExport: triggerDataVisualizerXlsxExport,
+                onRequestOffscreenPreview: generateAndShowOffscreenPreview
+            )
+        }
         .frame(minWidth: 960, minHeight: 620)
         .focusedSceneValue(\.vexioDocumentSession, session)
     }
@@ -730,171 +728,147 @@ public struct VexioWorkspaceView: View {
                 .transition(.scale(scale: 0.90).combined(with: .opacity))
             }
 
-                // Bottom Page Switcher (Single-Line Scrollable + Inline Rename), Subprocess, Compare & Zoom Liquid Glass Pill Controls
-                bottomLiquidGlassBar
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .coordinateSpace(name: LiquidGlassFloatingPalette.overlayCoordinateSpaceName)
         }
     }
 
-    private var bottomLiquidGlassBar: some View {
-        VStack {
-            Spacer()
-            HStack(spacing: 12) {
-                LiquidGlassPillCluster(cornerRadius: 14) {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 4) {
-                            ForEach(session.pages) { page in
-                                let isCurrent = (session.activePageId == page.id)
-                                if renamingPageId == page.id {
-                                    SelectAllInlineTextField(
-                                        text: $renamePageDraft,
-                                        placeholder: page.title,
-                                        fontSize: 11.5,
-                                        fontWeight: .semibold,
-                                        onCommit: {
-                                            session.renamePage(pageId: page.id, to: renamePageDraft, undoManager: undoManager)
-                                            renamingPageId = nil
-                                        },
-                                        onCancel: {
-                                            renamingPageId = nil
-                                        }
-                                    )
-                                    .frame(width: 132, height: 22)
-                                } else {
-                                    HStack(spacing: 4) {
-                                        if page.isBackgroundPage {
-                                            Image(systemName: "square.on.square.dashed")
-                                                .font(.system(size: 10))
-                                        }
-                                        Text(page.title)
-                                            .font(.system(size: 11.5, weight: isCurrent ? .semibold : .regular))
-                                            .lineLimit(1)
-                                            .fixedSize(horizontal: true, vertical: false)
-                                    }
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(
-                                        Capsule()
-                                            .fill(isCurrent ? Color.accentColor.opacity(0.22) : Color.clear)
-                                    )
-                                    .contentShape(Capsule())
-                                    .help("\(page.title) — \(i18n.t("doubleClickRenameHint"))")
-                                    .onTapGesture(count: 2) {
-                                        session.selectPage(page.id)
-                                        renamePageDraft = page.title
-                                        renamingPageId = page.id
-                                    }
-                                    .onTapGesture(count: 1) {
-                                        withAnimation(LiquidGlassPhysics.standardSpring) {
-                                            session.selectPage(page.id)
-                                        }
-                                    }
-                                    .contextMenu {
-                                        pageTabContextMenu(
-                                            pageId: page.id,
-                                            pageTitle: page.title,
-                                            isBackground: page.isBackgroundPage
-                                        )
-                                    }
+    // MARK: - Native macOS Bottom Page Switcher, Coordinates & Zoom Bar
+
+    private var nativeMacBottomStatusBar: some View {
+        HStack(spacing: 10) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach(session.pages) { page in
+                        let isCurrent = (session.activePageId == page.id)
+                        if renamingPageId == page.id {
+                            SelectAllInlineTextField(
+                                text: $renamePageDraft,
+                                placeholder: page.title,
+                                fontSize: 11.5,
+                                fontWeight: .semibold,
+                                onCommit: {
+                                    session.renamePage(pageId: page.id, to: renamePageDraft, undoManager: undoManager)
+                                    renamingPageId = nil
+                                },
+                                onCancel: {
+                                    renamingPageId = nil
                                 }
+                            )
+                            .frame(width: 128, height: 20)
+                        } else {
+                            Button {
+                                session.selectPage(page.id)
+                            } label: {
+                                HStack(spacing: 4) {
+                                    if page.isBackgroundPage {
+                                        Image(systemName: "square.on.square.dashed")
+                                            .font(.system(size: 10))
+                                    }
+                                    Text(page.title)
+                                        .font(.system(size: 11.5, weight: isCurrent ? .semibold : .regular))
+                                        .lineLimit(1)
+                                }
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2.5)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                        .fill(isCurrent ? Color.accentColor.opacity(0.18) : Color.clear)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .simultaneousGesture(TapGesture(count: 2).onEnded {
+                                session.selectPage(page.id)
+                                renamePageDraft = page.title
+                                renamingPageId = page.id
+                            })
+                            .contextMenu {
+                                pageTabContextMenu(
+                                    pageId: page.id,
+                                    pageTitle: page.title,
+                                    isBackground: page.isBackgroundPage
+                                )
                             }
                         }
-                        .padding(.vertical, 1)
-                    }
-                    .frame(maxWidth: 440, maxHeight: 28)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                    Button {
-                        withAnimation(LiquidGlassPhysics.standardSpring) {
-                            session.addNewPage()
-                        }
-                    } label: {
-                        Image(systemName: "plus.circle")
-                            .font(.system(size: 12.5, weight: .medium))
-                    }
-                    .buttonStyle(.plain)
-                    .help("Insert New Page (⇧⌘N)")
-
-                    Divider().frame(height: 14)
-
-                    Button {
-                        withAnimation(LiquidGlassPhysics.standardSpring) {
-                            session.createSubprocessDrilldown(undoManager: undoManager)
-                        }
-                    } label: {
-                        Image(systemName: "arrow.turn.down.right")
-                            .font(.system(size: 11.5, weight: .medium))
-                    }
-                    .buttonStyle(.plain)
-                    .help("Create & Link Drill-Down Subprocess Page (⇧⌘P)")
-
-                    Button {
-                        withAnimation(LiquidGlassPhysics.standardSpring) {
-                            session.compareWithSnapshot()
-                        }
-                    } label: {
-                        Image(systemName: "arrow.left.arrow.right.square")
-                            .font(.system(size: 11.5, weight: .medium))
-                    }
-                    .buttonStyle(.plain)
-                    .help("Compare Active Diagram Against Baseline Snapshot (⇧⌘D)")
-
-                    Divider().frame(height: 14)
-
-                    Text(
-                        "X: \(i18n.unitPreference.formatFromInches(Double(session.cursorCanvasInches.x)))  Y: \(i18n.unitPreference.formatFromInches(Double(session.cursorCanvasInches.y)))"
-                    )
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .foregroundStyle(.secondary)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-
-                Spacer(minLength: 8)
-
-                // Zoom & Viewport Fit Pill
-                LiquidGlassPillCluster(cornerRadius: 14) {
-                    LiquidGlassIconButton(systemImage: "minus.magnifyingglass", title: "Zoom Out") {
-                        session.setManualZoomScale(session.zoomScale / 1.25)
-                    }
-
-                    Slider(
-                        value: Binding(
-                            get: { session.zoomScale },
-                            set: { session.setManualZoomScale($0) }
-                        ),
-                        in: 0.10...8.0
-                    )
-                    .frame(width: 88)
-                    .controlSize(.small)
-
-                    Text("\(Int((session.zoomScale * 100.0).rounded()))%")
-                        .font(.system(size: 11.5, weight: .medium, design: .monospaced))
-                        .lineLimit(1)
-                        .frame(width: 46, alignment: .trailing)
-
-                    LiquidGlassIconButton(systemImage: "plus.magnifyingglass", title: "Zoom In") {
-                        session.setManualZoomScale(session.zoomScale * 1.25)
-                    }
-
-                    Divider().frame(height: 14)
-
-                    LiquidGlassIconButton(
-                        systemImage: "arrow.up.left.and.down.right.magnifyingglass",
-                        title: "Fit Page to Window (⌘0)",
-                        isActive: session.isAutoFitPageMode
-                    ) {
-                        session.fitViewportToActivePage()
                     }
                 }
-                .fixedSize(horizontal: true, vertical: true)
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 10)
+            .frame(maxWidth: 420)
+
+            Button {
+                session.addNewPage()
+            } label: {
+                Image(systemName: "plus")
+            }
+            .buttonStyle(.borderless)
+            .controlSize(.small)
+            .help("Insert New Page (⇧⌘N)")
+
+            Divider().frame(height: 14)
+
+            Text(
+                "X: \(i18n.unitPreference.formatFromInches(Double(session.cursorCanvasInches.x)))  Y: \(i18n.unitPreference.formatFromInches(Double(session.cursorCanvasInches.y)))"
+            )
+            .font(.system(size: 11, design: .monospaced))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+
+            Spacer(minLength: 8)
+
+            Text(session.statusMessage)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+
+            Spacer(minLength: 8)
+
+            HStack(spacing: 6) {
+                Button {
+                    session.setManualZoomScale(session.zoomScale / 1.25)
+                } label: {
+                    Image(systemName: "minus.magnifyingglass")
+                }
+                .buttonStyle(.borderless)
+                .controlSize(.small)
+                .help("Zoom Out (⌘-)")
+
+                Slider(
+                    value: Binding(
+                        get: { session.zoomScale },
+                        set: { session.setManualZoomScale($0) }
+                    ),
+                    in: 0.10...8.0
+                )
+                .frame(width: 92)
+                .controlSize(.small)
+
+                Text("\(Int((session.zoomScale * 100.0).rounded()))%")
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .frame(width: 44, alignment: .trailing)
+
+                Button {
+                    session.setManualZoomScale(session.zoomScale * 1.25)
+                } label: {
+                    Image(systemName: "plus.magnifyingglass")
+                }
+                .buttonStyle(.borderless)
+                .controlSize(.small)
+                .help("Zoom In (⌘+)")
+
+                Button {
+                    session.fitViewportToActivePage()
+                } label: {
+                    Image(systemName: "arrow.up.left.and.down.right.magnifyingglass")
+                }
+                .buttonStyle(.borderless)
+                .controlSize(.small)
+                .help("Fit Page to Window (⌘0)")
+            }
         }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 5)
+        .background(.bar)
     }
 
     @ViewBuilder
@@ -1345,232 +1319,113 @@ private struct VexioStencilNavigatorSidebar: View {
     }
 
     var body: some View {
-        VibrancySidebarContainer(material: .sidebar, blendingMode: .behindWindow) {
+        VStack(alignment: .leading, spacing: 0) {
+            // Native macOS Sidebar Header & Action Controls
             VStack(alignment: .leading, spacing: 8) {
-                Spacer().frame(height: 8)
-
                 HStack(spacing: 6) {
-                    Text("\(i18n.t("stencils").uppercased()) (\(session.stencilCategories.count))")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-
-                    Spacer(minLength: 4)
-
-                    Button {
-                        onRequestOpenStencilCatalog()
-                    } label: {
-                        Image(systemName: "icloud.and.arrow.down")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Color.accentColor)
-                            .frame(width: 24, height: 24)
-                            .background(
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(Color.accentColor.opacity(0.14))
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .help("\(i18n.t("stencilCatalog")) — Download Official Microsoft 365, Azure & Awesome-Visio Packs")
-
-                    Button {
-                        session.addSelectionToMyShapes(undoManager: undoManager)
-                        expandedCategories.insert("My Shapes")
-                    } label: {
-                        Image(systemName: "star.square.on.square")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.primary)
-                            .frame(width: 24, height: 24)
-                            .background(
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(Color.primary.opacity(0.06))
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(session.selectedShapeId == 0)
-                    .help("Add Selected Shape(s) to My Shapes Stencil")
-
-                    Button {
-                        exportMyShapesStencilSheet()
-                    } label: {
-                        Image(systemName: "square.and.arrow.up.on.square")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.primary)
-                            .frame(width: 24, height: 24)
-                            .background(
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(Color.primary.opacity(0.06))
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .help("Export My Shapes Custom Stencil (.vssx)…")
-
-                    Button {
-                        onRequestImportStencil()
-                    } label: {
-                        Image(systemName: "plus.rectangle.on.folder")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.primary)
-                            .frame(width: 24, height: 24)
-                            .background(
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(Color.primary.opacity(0.06))
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .help(i18n.t("importStencil"))
-
-                    let allExpanded = expandedCategories.count >= session.stencilCategories.count
-                    Button {
-                        withAnimation(LiquidGlassPhysics.standardSpring) {
-                            if allExpanded {
-                                expandedCategories = ["Basic Shapes", "Basic Flowchart"]
-                            } else {
-                                expandedCategories = Set(session.stencilCategories)
-                            }
-                        }
-                    } label: {
-                        Image(systemName: allExpanded ? "rectangle.compress.vertical" : "rectangle.expand.vertical")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 24, height: 24)
-                            .background(
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(Color.primary.opacity(0.06))
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .help(allExpanded ? "Collapse All Stencil Packs" : "Expand All Stencil Packs")
-                }
-                .padding(.horizontal, 12)
-
-                // Search Field
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundStyle(.secondary)
-                        .font(.system(size: 12))
-                    TextField(
-                        "Search \(session.stencilCatalog.count) shapes in \(session.stencilCategories.count) packs…",
-                        text: $searchQuery
-                    )
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 11.5))
-                    if !searchQuery.isEmpty {
+                    Text(i18n.t("stencils"))
+                        .font(.headline)
+                    Spacer()
+                    ControlGroup {
                         Button {
-                            searchQuery = ""
+                            onRequestOpenStencilCatalog()
                         } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(.secondary)
-                                .font(.system(size: 11))
+                            Image(systemName: "icloud.and.arrow.down")
                         }
-                        .buttonStyle(.plain)
+                        .help(i18n.t("stencilCatalog"))
+
+                        Button {
+                            session.addSelectionToMyShapes(undoManager: undoManager)
+                            expandedCategories.insert("My Shapes")
+                        } label: {
+                            Image(systemName: "star.square.on.square")
+                        }
+                        .disabled(session.selectedShapeId == 0)
+                        .help("Save Selected Shape to My Shapes")
+
+                        Button {
+                            onRequestImportStencil()
+                        } label: {
+                            Image(systemName: "folder.badge.plus")
+                        }
+                        .help(i18n.t("importStencil"))
                     }
+                    .controlSize(.small)
                 }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 6)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color.primary.opacity(0.06))
+
+                // Native macOS Rounded Search Field
+                TextField(
+                    "Search \(session.stencilCatalog.count) shapes…",
+                    text: $searchQuery
                 )
-                .padding(.horizontal, 12)
+                .textFieldStyle(.roundedBorder)
+                .controlSize(.small)
 
-                // Category Filter Pills (All + 17 Visio Packs)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 5) {
-                        ForEach(["All"] + session.stencilCategories, id: \.self) { cat in
-                            let active = (selectedCategory == cat)
-                            Button {
-                                withAnimation(LiquidGlassPhysics.standardSpring) {
-                                    selectedCategory = cat
-                                    if cat != "All" {
-                                        expandedCategories.insert(cat)
-                                    }
-                                }
-                            } label: {
-                                Text(cat)
-                                    .font(.system(size: 10.5, weight: active ? .semibold : .regular))
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3.5)
-                                    .background(
-                                        Capsule()
-                                            .fill(active ? Color.accentColor.opacity(0.22) : Color.primary.opacity(0.05))
-                                    )
-                            }
-                            .buttonStyle(.plain)
-                        }
+                // Native macOS Category Pop-Up Menu Picker (replaces horizontal scrolling capsule pills)
+                Picker("Library", selection: $selectedCategory) {
+                    Text("All Libraries (\(session.stencilCategories.count))").tag("All")
+                    Divider()
+                    ForEach(session.stencilCategories, id: \.self) { cat in
+                        Text(cat).tag(cat)
                     }
-                    .padding(.horizontal, 12)
                 }
+                .pickerStyle(.menu)
+                .controlSize(.small)
+            }
+            .padding(10)
 
-                // Collapsible 17-Category Stencil Accordions with Crisp Vector Previews
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 8) {
-                        let isSearching = !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        ForEach(visibleCategories, id: \.self) { category in
-                            let catMasters = masters(in: category)
-                            if !catMasters.isEmpty {
-                                let isExpanded = isSearching
-                                    || selectedCategory == category
-                                    || expandedCategories.contains(category)
+            Divider()
 
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Button {
-                                        withAnimation(LiquidGlassPhysics.standardSpring) {
-                                            if expandedCategories.contains(category) {
-                                                expandedCategories.remove(category)
-                                            } else {
-                                                expandedCategories.insert(category)
-                                            }
-                                        }
-                                    } label: {
-                                        HStack(spacing: 6) {
-                                            Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                                                .font(.system(size: 9.5, weight: .bold))
-                                                .foregroundStyle(.secondary)
-                                                .frame(width: 11)
-                                            Text(category)
-                                                .font(.system(size: 11.5, weight: .semibold))
-                                                .foregroundStyle(.primary)
-                                                .lineLimit(1)
-                                            Spacer()
-                                            Text("\(catMasters.count)")
-                                                .font(.system(size: 10, weight: .medium, design: .monospaced))
-                                                .foregroundStyle(.secondary)
-                                                .padding(.horizontal, 5)
-                                                .padding(.vertical, 1)
-                                                .background(Capsule().fill(Color.primary.opacity(0.07)))
-                                        }
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 5)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                                .fill(Color.primary.opacity(0.04))
-                                        )
-                                        .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(.plain)
-
-                                    if isExpanded {
-                                        LazyVGrid(
-                                            columns: [GridItem(.flexible(), spacing: 7), GridItem(.flexible(), spacing: 7)],
-                                            spacing: 7
-                                        ) {
-                                            ForEach(catMasters) { master in
-                                                stencilCard(for: master)
-                                            }
-                                        }
+            // Native macOS Sidebar List with DisclosureGroups
+            List {
+                let isSearching = !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ForEach(visibleCategories, id: \.self) { category in
+                    let catMasters = masters(in: category)
+                    if !catMasters.isEmpty {
+                        DisclosureGroup(
+                            isExpanded: Binding(
+                                get: {
+                                    isSearching
+                                        || selectedCategory == category
+                                        || expandedCategories.contains(category)
+                                },
+                                set: { expanded in
+                                    if expanded {
+                                        expandedCategories.insert(category)
+                                    } else {
+                                        expandedCategories.remove(category)
                                     }
                                 }
+                            )
+                        ) {
+                            LazyVGrid(
+                                columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)],
+                                spacing: 6
+                            ) {
+                                ForEach(catMasters) { master in
+                                    stencilCard(for: master)
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        } label: {
+                            HStack {
+                                Text(category)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .lineLimit(1)
+                                Spacer()
+                                Text("\(catMasters.count)")
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(.secondary)
                             }
                         }
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 16)
                 }
             }
+            .listStyle(.sidebar)
         }
+        .background(.thickMaterial)
         .overlay(
-            RoundedRectangle(cornerRadius: 10)
+            RoundedRectangle(cornerRadius: 6)
                 .strokeBorder(isStencilDropTargeted ? Color.accentColor : Color.clear, lineWidth: 2)
         )
         .onDrop(of: [.fileURL], isTargeted: $isStencilDropTargeted) { providers in
@@ -1582,7 +1437,7 @@ private struct VexioStencilNavigatorSidebar: View {
                     }
                 }
             }
-                return !providers.isEmpty
+            return !providers.isEmpty
         }
     }
 
@@ -1757,36 +1612,16 @@ private struct VexioInspectorSidebar: View {
                         .padding(.horizontal, 10)
                 }
 
-                // 4-Pane MS Visio Task Pane Selector (Format | Size & Pos | Shape Data | Layers)
-                HStack(spacing: 4) {
+                // Native macOS Segmented Inspector Picker (Keynote / Pages / Xcode HIG Standard)
+                Picker("Inspector Pane", selection: $selectedTab) {
                     ForEach(VexioInspectorTab.allCases) { tab in
-                        let isSelected = (selectedTab == tab)
-                        Button {
-                            withAnimation(LiquidGlassPhysics.standardSpring) {
-                                selectedTab = tab
-                            }
-                        } label: {
-                            VStack(spacing: 2.5) {
-                                Image(systemName: tab.iconName)
-                                    .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
-                                Text(tab.localizedTitle(i18n))
-                                    .font(.system(size: 10, weight: isSelected ? .semibold : .medium))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.85)
-                            }
-                            .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 5.5)
-                            .padding(.horizontal, 3)
-                            .background(
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(isSelected ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.03))
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .help(tab.tooltipDescription)
+                        Label(tab.localizedTitle(i18n), systemImage: tab.iconName)
+                            .tag(tab)
                     }
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.small)
                 .padding(.horizontal, 10)
 
                 Divider()
@@ -4808,7 +4643,7 @@ private struct VexioHyperlinkScreentipSheet: View {
     @Environment(\.undoManager) private var undoManager
 
     @State private var descriptionDraft: String = "Documentation Runbook"
-    @State private var addressDraft: String = "https://vexio-chromeos.web.app"
+    @State private var addressDraft: String = "https://github.com/petrosvassiliou/vexio"
     @State private var subAddressDraft: String = ""
     @State private var screentipDraft: String = "Click or hover to inspect architecture SLA"
 
@@ -4871,7 +4706,7 @@ private struct VexioDomainWizardsSheet: View {
         "calendar": "# Month: 2026-11 | Start: Monday\n2026-11-04|Architecture Review\n2026-11-12|CAD & AEC Freeze\n2026-11-20|Security Audit\n2026-11-27|v0.9.0-beta Release",
         "pivot_diagram": "Region,ProductLine,Revenue\nEMEA,Enterprise Cloud,420\nEMEA,Desktop Suite,260\nAmericas,Enterprise Cloud,610\nAmericas,Desktop Suite,340\nAPAC,Enterprise Cloud,310",
         "mind_map": "# Vexio 1.0 Strategy\n## Native Core\n### ShapeSheet DAG\n### OpenXML & Legacy VSD\n## AEC & CAD\n### Auto-Healing Walls\n### Associative Dimensions\n## Plan 2 Analytics\n### Lean VSM\n### Fault Tree MOCUS",
-        "mind_map_radial": "# Product Architecture\n## Desktop Native\n### Windows DX12\n### macOS Metal\n## Mobile & Web\n### Googlebook Vulkan\n### ChromeOS Offline PWA",
+        "mind_map_radial": "# Product Architecture\n## Desktop Native\n### Windows 11 Fluent DX12\n### macOS Apple HIG Metal\n## Tablet & Convertible\n### Googlebook Vulkan",
         "vsm": "Step,CycleSec,LeadDays,UptimePct,InventoryUnits\nRaw Coil Stamping,42,3.5,96,450\nCNC Precision Machining,95,2.0,92,220\nAnodize & Cure,68,4.0,98,380\nFinal QA & Pack,35,1.0,99.5,90",
         "fta": "TOP,Data Center Outage,OR,0,G1;G2\nG1,Dual Utility Loss,AND,0,E1;E2\nG2,Cooling Failure,2/3,0,E3;E4;E5\nE1,Grid Feed A Fault,BASIC,0.02,\nE2,Backup Generator Fail,BASIC,0.015,\nE3,Chiller A Trip,BASIC,0.03,\nE4,Chiller B Trip,BASIC,0.03,\nE5,Standby Chiller C Trip,BASIC,0.04,",
         "sql_reverse": "CREATE TABLE customers (\n  id INT PRIMARY KEY,\n  email VARCHAR NOT NULL,\n  tier VARCHAR\n);\nCREATE TABLE orders (\n  id INT PRIMARY KEY,\n  customer_id INT NOT NULL REFERENCES customers(id),\n  total DECIMAL NOT NULL\n);",

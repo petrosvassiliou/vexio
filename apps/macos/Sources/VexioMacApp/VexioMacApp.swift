@@ -297,11 +297,12 @@ public struct VexioMacApp: App {
             VexioMainWindowHostView()
                 .preferredColorScheme(resolvedColorScheme)
         }
-        .windowStyle(.hiddenTitleBar)
+        .windowToolbarStyle(.unified(showsTitle: true))
         .defaultSize(width: 1440, height: 900)
         .windowResizability(.contentMinSize)
         .commands {
             SidebarCommands()
+            ToolbarCommands()
             VexioGlobalMenuCommands()
         }
     }
@@ -378,6 +379,60 @@ public struct VexioGlobalMenuCommands: Commands {
                     }
                 }
             }
+        }
+
+        // Insert Menu (Apple HIG Keynote / OmniGraffle Standard)
+        CommandMenu("Insert") {
+            Button("New Page") {
+                session?.addNewPage()
+            }
+            .keyboardShortcut("n", modifiers: [.command, .shift])
+            .disabled(session == nil)
+
+            Divider()
+
+            Button("Text Box") {
+                session?.insertTextBoxAndBeginEditing(atCanvasInches: CGPoint(x: 4.5, y: 4.5), undoManager: NSApp.keyWindow?.undoManager)
+            }
+            .disabled(session == nil)
+
+            Button("Container") {
+                session?.insertContainerBox(undoManager: NSApp.keyWindow?.undoManager)
+            }
+            .disabled(session == nil)
+
+            Button("Cross-Functional Swimlanes") {
+                session?.insertSwimlanePool(undoManager: NSApp.keyWindow?.undoManager)
+            }
+            .disabled(session == nil)
+
+            Button("Callout Annotation") {
+                session?.attachCalloutNote(undoManager: NSApp.keyWindow?.undoManager)
+            }
+            .disabled(session == nil)
+
+            Button("Subprocess Drill-Down Page") {
+                session?.createSubprocessDrilldown(undoManager: NSApp.keyWindow?.undoManager)
+            }
+            .disabled(session == nil)
+
+            Divider()
+
+            Button("Hyperlink & ScreenTip…") {
+                NotificationCenter.default.post(name: .vexioOpenHyperlinkSheet, object: nil)
+            }
+            .keyboardShortcut("k", modifiers: [.command])
+            .disabled(session == nil)
+
+            Button("Dynamic ShapeSheet Field…") {
+                NotificationCenter.default.post(name: .vexioOpenInsertFieldSheet, object: nil)
+            }
+            .disabled(session == nil)
+
+            Button("Enterprise Diagram Wizards…") {
+                NotificationCenter.default.post(name: .vexioOpenDomainWizardsSheet, object: "gantt")
+            }
+            .disabled(session == nil)
         }
 
         // Format Menu: Native OS Font & Color Panels + Rich Text Formatting Shortcuts
@@ -566,6 +621,30 @@ public struct VexioGlobalMenuCommands: Commands {
             }
             .keyboardShortcut("0", modifiers: [.command])
             .disabled(session == nil)
+
+            Divider()
+
+            Menu("Appearance") {
+                Button("System Default") { UserDefaults.standard.set("system", forKey: "vexio.appearanceMode") }
+                Button("Light") { UserDefaults.standard.set("light", forKey: "vexio.appearanceMode") }
+                Button("Dark") { UserDefaults.standard.set("dark", forKey: "vexio.appearanceMode") }
+            }
+
+            Menu("Ruler & Measurement Units") {
+                ForEach(VexioUnitSystem.allCases) { unit in
+                    Button(unit.displayLabel) {
+                        VexioLocalization.shared.unitPreference = unit
+                    }
+                }
+            }
+
+            Menu("Interface Language") {
+                ForEach(VexioAppLanguage.allCases) { lang in
+                    Button(lang.nativeLabel) {
+                        VexioLocalization.shared.language = lang
+                    }
+                }
+            }
         }
 
         // Tools Menu (All 16 Visio Drawing & Diagramming Tools)
