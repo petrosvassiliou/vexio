@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
 PackageIdentifier: PetrosVassiliou.Vexio
-PackageVersion: 0.9.7-beta
+PackageVersion: 0.9.8-beta
 Platform:
   - Windows.Desktop
 MinimumOSVersion: 10.0.19041.0
@@ -32,10 +32,10 @@ FileExtensions:
   - dot
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/petrosvassiliou/vexio/releases/download/v0.9.7-beta/Vexio-Windows-v0.9.7-beta-x64.msix
-    InstallerSha256: DFBDAD7076F27FE66DF72FA35D9B1DFC886F46B82BF5A90FA115AE9DF7887175
+    InstallerUrl: https://github.com/petrosvassiliou/vexio/releases/download/v0.9.8-beta/Vexio-Windows-v0.9.8-beta-x64.msix
+    InstallerSha256: 1C04A17AAED3D04F459208941B289F11B61B162AC6653B8A0945B6A86770CE7E
   - Architecture: arm64
-    InstallerUrl: https://github.com/petrosvassiliou/vexio/releases/download/v0.9.7-beta/Vexio-Windows-v0.9.7-beta-arm64.msix
-    InstallerSha256: 4BAB9AB0AC4DDC5D7E1195D2FD2D5547327AD88F6182C9345D9347324DA3CA72
+    InstallerUrl: https://github.com/petrosvassiliou/vexio/releases/download/v0.9.8-beta/Vexio-Windows-v0.9.8-beta-arm64.msix
+    InstallerSha256: 01BC9E3577276E5A295B7D912121696E17426A902C8DBA8E49B99C0A6A531117
 ManifestType: installer
 ManifestVersion: 1.6.0

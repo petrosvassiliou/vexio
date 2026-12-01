@@ -1,6 +1,6 @@
 cask "vexio" do
-  version "0.9.7-beta"
-  sha256 "99ff242c6faa9a71cb9d6e290e2c873b1db878e9347dca7ef5d2d2082d1e0946"
+  version "0.9.8-beta"
+  sha256 "f0597ea589a341212a2e7e8bce53b752d5fa085c49b35e1ee9f85da875b4fffe"
 
   url "https://github.com/petrosvassiliou/vexio/releases/download/v#{version}/Vexio-v#{version}-Universal2.dmg"
   name "Vexio"
