@@ -526,12 +526,15 @@ public struct VexioDockedToolRail: View {
     }
 }
 
-// MARK: - Native Retina Vector Stencil Preview Renderer (Zero WKWebView)
+// MARK: - Native Retina Vector Stencil Preview Renderer (Pre-Rasterized 2x Cache, Zero WKWebView)
 
+@MainActor
 public struct StencilVectorPreviewCanvas: View {
     public let svgMarkup: String
     public let pngDataUrl: String
     public let fallbackSymbol: String
+
+    private static var imageCache: [String: NSImage] = [:]
 
     public init(svgMarkup: String, pngDataUrl: String = "", fallbackSymbol: String) {
         self.svgMarkup = svgMarkup
@@ -539,8 +542,12 @@ public struct StencilVectorPreviewCanvas: View {
         self.fallbackSymbol = fallbackSymbol
     }
 
+    public static func prewarm(svgMarkup: String, pngDataUrl: String) {
+        _ = cachedOrRenderImage(svgMarkup: svgMarkup, pngDataUrl: pngDataUrl)
+    }
+
     public var body: some View {
-        if let nsImg = Self.decodePngDataUrl(pngDataUrl) {
+        if let nsImg = Self.cachedOrRenderImage(svgMarkup: svgMarkup, pngDataUrl: pngDataUrl) {
             Image(nsImage: nsImg)
                 .resizable()
                 .interpolation(.high)
@@ -548,44 +555,75 @@ public struct StencilVectorPreviewCanvas: View {
                 .scaledToFit()
                 .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 46)
         } else {
-            let parsedShapes = Self.extractShapePaths(from: svgMarkup)
-            if parsedShapes.isEmpty {
-                Image(systemName: fallbackSymbol)
-                    .font(.system(size: 21, weight: .regular))
-                    .foregroundStyle(Color.accentColor)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            } else {
-                Canvas { context, size in
-                    let srcW: CGFloat = 144.0
-                    let srcH: CGFloat = 96.0
-                    let scale = min((size.width - 4.0) / srcW, (size.height - 4.0) / srcH)
-                    let offsetX = (size.width - srcW * scale) * 0.5
-                    let offsetY = (size.height - srcH * scale) * 0.5
-
-                    var transform = CGAffineTransform(translationX: offsetX, y: offsetY)
-                    transform = transform.scaledBy(x: scale, y: scale)
-
-                    for item in parsedShapes {
-                        let transformed = item.path.applying(transform)
-                        if let fill = item.fillColor {
-                            context.fill(transformed, with: .color(fill), style: FillStyle(eoFill: true))
-                        }
-                        if let stroke = item.strokeColor {
-                            context.stroke(
-                                transformed,
-                                with: .color(stroke),
-                                style: StrokeStyle(
-                                    lineWidth: max(item.strokeWidth * scale, 0.78),
-                                    lineCap: .round,
-                                    lineJoin: .round
-                                )
-                            )
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, minHeight: 46, maxHeight: 46)
-            }
+            Image(systemName: fallbackSymbol)
+                .font(.system(size: 21, weight: .regular))
+                .foregroundStyle(Color.accentColor)
+                .frame(maxWidth: .infinity, minHeight: 44)
         }
+    }
+
+    private static func cacheKey(svgMarkup: String, pngDataUrl: String) -> String {
+        if !pngDataUrl.isEmpty {
+            return "p:\(pngDataUrl.count):\(pngDataUrl.hashValue)"
+        }
+        return "s:\(svgMarkup.count):\(svgMarkup.hashValue)"
+    }
+
+    private static func cachedOrRenderImage(svgMarkup: String, pngDataUrl: String) -> NSImage? {
+        if svgMarkup.isEmpty && pngDataUrl.isEmpty {
+            return nil
+        }
+        let key = cacheKey(svgMarkup: svgMarkup, pngDataUrl: pngDataUrl)
+        if let hit = imageCache[key] {
+            return hit
+        }
+        if let decoded = decodePngDataUrl(pngDataUrl) {
+            imageCache[key] = decoded
+            return decoded
+        }
+        let parsedShapes = extractShapePaths(from: svgMarkup)
+        guard !parsedShapes.isEmpty else {
+            return nil
+        }
+        let targetSize = NSSize(width: 112, height: 48)
+        let img = NSImage(size: targetSize, flipped: true) { rect in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            ctx.setShouldAntialias(true)
+            ctx.setAllowsAntialiasing(true)
+            let srcW: CGFloat = 144.0
+            let srcH: CGFloat = 96.0
+            let scale = min((rect.width - 4.0) / srcW, (rect.height - 4.0) / srcH)
+            let offsetX = (rect.width - srcW * scale) * 0.5
+            let offsetY = (rect.height - srcH * scale) * 0.5
+
+            ctx.saveGState()
+            ctx.translateBy(x: offsetX, y: offsetY)
+            ctx.scaleBy(x: scale, y: scale)
+
+            for item in parsedShapes {
+                if let fill = item.fillRGBA {
+                    ctx.saveGState()
+                    ctx.addPath(item.cgPath)
+                    ctx.setFillColor(red: fill.0, green: fill.1, blue: fill.2, alpha: fill.3)
+                    ctx.fillPath(using: .evenOdd)
+                    ctx.restoreGState()
+                }
+                if let stroke = item.strokeRGBA {
+                    ctx.saveGState()
+                    ctx.addPath(item.cgPath)
+                    ctx.setStrokeColor(red: stroke.0, green: stroke.1, blue: stroke.2, alpha: stroke.3)
+                    ctx.setLineWidth(max(item.strokeWidth, 0.85 / max(scale, 0.2)))
+                    ctx.setLineCap(.round)
+                    ctx.setLineJoin(.round)
+                    ctx.strokePath()
+                    ctx.restoreGState()
+                }
+            }
+            ctx.restoreGState()
+            return true
+        }
+        imageCache[key] = img
+        return img
     }
 
     private static func decodePngDataUrl(_ raw: String) -> NSImage? {
@@ -597,9 +635,9 @@ public struct StencilVectorPreviewCanvas: View {
     }
 
     private struct ParsedStencilPath {
-        let path: Path
-        let fillColor: Color?
-        let strokeColor: Color?
+        let cgPath: CGPath
+        let fillRGBA: (CGFloat, CGFloat, CGFloat, CGFloat)?
+        let strokeRGBA: (CGFloat, CGFloat, CGFloat, CGFloat)?
         let strokeWidth: CGFloat
     }
 
@@ -611,31 +649,35 @@ public struct StencilVectorPreviewCanvas: View {
         return String(rest[..<endQuote])
     }
 
-    private static func parseHexColor(_ raw: String?) -> Color? {
+    private static func parseHexRGBA(_ raw: String?) -> (CGFloat, CGFloat, CGFloat, CGFloat)? {
         guard let raw else { return nil }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty || trimmed == "none" {
             return nil
         }
         if trimmed.hasPrefix("url(") {
-            return Color(red: 0.90, green: 0.95, blue: 1.0)
+            return (0.90, 0.95, 1.0, 1.0)
         }
         var hex = trimmed
         if hex.hasPrefix("#") {
             hex.removeFirst()
         }
         guard hex.count == 6, let rgb = UInt32(hex, radix: 16) else {
-            return Color.accentColor.opacity(0.18)
+            return (0.15, 0.39, 0.92, 0.18)
         }
-        let r = Double((rgb >> 16) & 0xFF) / 255.0
-        let g = Double((rgb >> 8) & 0xFF) / 255.0
-        let b = Double(rgb & 0xFF) / 255.0
-        return Color(red: r, green: g, blue: b)
+        let r = CGFloat((rgb >> 16) & 0xFF) / 255.0
+        let g = CGFloat((rgb >> 8) & 0xFF) / 255.0
+        let b = CGFloat(rgb & 0xFF) / 255.0
+        return (r, g, b, 1.0)
     }
 
     private static func extractShapePaths(from svg: String) -> [ParsedStencilPath] {
-        guard let groupRange = svg.range(of: "data-shape-id=") else { return [] }
-        let body = svg[groupRange.lowerBound...]
+        let body: Substring
+        if let groupRange = svg.range(of: "data-shape-id=") {
+            body = svg[groupRange.lowerBound...]
+        } else {
+            body = svg[...]
+        }
         var results: [ParsedStencilPath] = []
 
         var cursor = body.startIndex
@@ -647,14 +689,14 @@ public struct StencilVectorPreviewCanvas: View {
             if let dStr = extractAttribute("d", in: tagSlice) {
                 let built = buildSwiftUIPath(from: dStr)
                 if !built.isEmpty {
-                    let fill = parseHexColor(extractAttribute("fill", in: tagSlice))
-                    let stroke = parseHexColor(extractAttribute("stroke", in: tagSlice))
+                    let fill = parseHexRGBA(extractAttribute("fill", in: tagSlice))
+                    let stroke = parseHexRGBA(extractAttribute("stroke", in: tagSlice))
                     let sw = CGFloat(Double(extractAttribute("stroke-width", in: tagSlice) ?? "1.2") ?? 1.2)
                     results.append(
                         ParsedStencilPath(
-                            path: built,
-                            fillColor: fill,
-                            strokeColor: stroke,
+                            cgPath: built.cgPath,
+                            fillRGBA: fill,
+                            strokeRGBA: stroke,
                             strokeWidth: sw
                         )
                     )

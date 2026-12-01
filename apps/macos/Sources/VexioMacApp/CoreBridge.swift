@@ -3573,6 +3573,19 @@ public final class VexioDocumentSession: ReferenceFileDocument, ObservableObject
             stencilCatalog = flatMasters
         }
         loadPersistedUserStencils()
+        let catalogToWarm = stencilCatalog
+        Task { @MainActor in
+            var idx = 0
+            while idx < catalogToWarm.count {
+                let end = min(idx + 24, catalogToWarm.count)
+                for i in idx..<end {
+                    let m = catalogToWarm[i]
+                    StencilVectorPreviewCanvas.prewarm(svgMarkup: m.svgPreview, pngDataUrl: m.pngPreview)
+                }
+                idx = end
+                await Task.yield()
+            }
+        }
     }
 
     nonisolated public func snapshot(contentType: UTType) throws -> VexioDocumentSnapshot {
@@ -3652,6 +3665,12 @@ public final class VexioDocumentSession: ReferenceFileDocument, ObservableObject
             savedStateRevision = currentStateRevision
         }
         recomputeHasUnsavedChanges()
+    }
+
+    @discardableResult
+    public func checkHasUnsavedChangesLive() -> Bool {
+        refreshStateRevisionFromCore()
+        return hasUnsavedChanges
     }
 
     public func markCurrentStateAsClean() {
@@ -4328,6 +4347,7 @@ public final class VexioDocumentSession: ReferenceFileDocument, ObservableObject
             pages.append(page)
             activePageId = createdPageId
             reloadSelectedShapeSheetCells()
+            refreshStateRevisionFromCore()
             core.renderViewportFrame()
             statusMessage = "Created \(page.title)"
             return
@@ -4338,6 +4358,7 @@ public final class VexioDocumentSession: ReferenceFileDocument, ObservableObject
         pages.append(page)
         activePageId = nextId
         reloadSelectedShapeSheetCells()
+        refreshStateRevisionFromCore()
         core.renderViewportFrame()
         statusMessage = "Created \(page.title)"
     }

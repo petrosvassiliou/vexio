@@ -183,6 +183,8 @@ MainWindow::MainWindow()
     RebuildPageTabsStrip();
     SyncInspectorFromShapeSheet();
     RefreshShapeSheetSectionRows();
+    CaptureCleanStateRevision();
+    MarkDocumentDirty(false);
 
     if (m_autoCheckUpdates) {
         CheckForUpdatesAsync(false);
@@ -4899,7 +4901,19 @@ void MainWindow::OnAppWindowClosing(
     Microsoft::UI::Windowing::AppWindow const&,
     Microsoft::UI::Windowing::AppWindowClosingEventArgs const& args)
 {
-    if (!m_isDirty || m_isApprovedToClose) {
+    if (m_isApprovedToClose) {
+        return;
+    }
+    if (InlineCanvasEditorBorder().Visibility() == Visibility::Visible) {
+        CommitInlineCanvasShapeTextEdit(true);
+    }
+    if (DocumentTitleEditBox().Visibility() == Visibility::Visible) {
+        CommitDocumentTitleEdit(true);
+    }
+    if (ReadCoreStateRevision() != m_savedStateRevision) {
+        MarkDocumentDirty(true);
+    }
+    if (!m_isDirty) {
         return;
     }
     args.Cancel(true);
@@ -5725,7 +5739,7 @@ fire_and_forget MainWindow::ShowOfficialStencilCatalogDialogAsync() {
     }
 
     Windows::Web::Http::HttpClient client{};
-    client.DefaultRequestHeaders().UserAgent().TryParseAdd(L"Vexio-Windows/0.9.7-beta");
+    client.DefaultRequestHeaders().UserAgent().TryParseAdd(L"Vexio-Windows/0.9.8-beta");
     uint32_t installedCount = 0;
 
     for (auto const& target : targets) {
@@ -5987,7 +6001,7 @@ void MainWindow::OnCheckUpdatesClick(IInspectable const&, RoutedEventArgs const&
 }
 
 fire_and_forget MainWindow::CheckForUpdatesAsync(bool userInitiated) {
-    constexpr std::wstring_view kCurrentVersion = L"0.9.7-beta";
+    constexpr std::wstring_view kCurrentVersion = L"0.9.8-beta";
     const auto weakSelf = get_weak();
 
     if (userInitiated) {
@@ -6001,7 +6015,7 @@ fire_and_forget MainWindow::CheckForUpdatesAsync(bool userInitiated) {
 
     try {
         Windows::Web::Http::HttpClient client{};
-        client.DefaultRequestHeaders().UserAgent().TryParseAdd(L"Vexio-Windows/0.9.7-beta");
+        client.DefaultRequestHeaders().UserAgent().TryParseAdd(L"Vexio-Windows/0.9.8-beta");
         client.DefaultRequestHeaders().Accept().TryParseAdd(L"application/vnd.github+json");
 
         const Uri apiUri{L"https://api.github.com/repos/petrosvassiliou/vexio/releases"};
@@ -6010,7 +6024,7 @@ fire_and_forget MainWindow::CheckForUpdatesAsync(bool userInitiated) {
         Windows::Data::Json::JsonArray releasesArr{nullptr};
         if (Windows::Data::Json::JsonArray::TryParse(body, releasesArr) && releasesArr.Size() > 0) {
             const auto relObj = releasesArr.GetObjectAt(0);
-            latestTag = relObj.GetNamedString(L"tag_name", L"v0.9.7-beta").c_str();
+            latestTag = relObj.GetNamedString(L"tag_name", L"v0.9.8-beta").c_str();
             releaseUrl = relObj.GetNamedString(L"html_url", releaseUrl).c_str();
             if (relObj.HasKey(L"assets")) {
                 const auto assets = relObj.GetNamedArray(L"assets");
@@ -6072,7 +6086,7 @@ fire_and_forget MainWindow::CheckForUpdatesAsync(bool userInitiated) {
         }
     } else {
         self->BackstageUpdateStatusText().Text(hstring{
-            std::format(L"Vexio is up to date ({}).", latestTag.empty() ? L"v0.9.7-beta" : latestTag)
+            std::format(L"Vexio is up to date ({}).", latestTag.empty() ? L"v0.9.8-beta" : latestTag)
         });
         if (userInitiated) {
             ContentDialog dlg{};
@@ -6080,7 +6094,7 @@ fire_and_forget MainWindow::CheckForUpdatesAsync(bool userInitiated) {
             dlg.Title(box_value(L"Vexio is Up to Date"));
             dlg.Content(box_value(hstring{std::format(
                 L"You are running the latest version of Vexio ({}).",
-                latestTag.empty() ? L"v0.9.7-beta" : latestTag)}));
+                latestTag.empty() ? L"v0.9.8-beta" : latestTag)}));
             dlg.PrimaryButtonText(L"View Release Notes");
             dlg.CloseButtonText(L"OK");
             dlg.DefaultButton(ContentDialogButton::Close);

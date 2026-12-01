@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/petrosvassiliou/vexio/releases/tag/v0.9.7-beta"><img src="https://img.shields.io/badge/release-v0.9.7--beta-2563eb?style=for-the-badge" alt="Release v0.9.7-beta" /></a>
+  <a href="https://github.com/petrosvassiliou/vexio/releases/tag/v0.9.8-beta"><img src="https://img.shields.io/badge/release-v0.9.8--beta-2563eb?style=for-the-badge" alt="Release v0.9.8-beta" /></a>
   <a href="https://github.com/petrosvassiliou/vexio/actions"><img src="https://img.shields.io/badge/Rust_Engine-Zero_Stubs_%E2%80%A2_120_FPS-0f766e?style=for-the-badge" alt="Rust Core" /></a>
   <img src="https://img.shields.io/badge/Stencils-33_Packs_%E2%80%A2_756%2B_Masters-b45309?style=for-the-badge" alt="33 Built-In Stencil Packs" />
 </p>
@@ -21,17 +21,17 @@ Every file codec, reactive ShapeSheet formula, A\* connector router, AutoCAD `.d
 
 ---
 
-## Download Installers (`v0.9.7-beta`)
+## Download Installers (`v0.9.8-beta`)
 
-All compiled native installers are published on the [**`v0.9.7-beta` Releases Page**](https://github.com/petrosvassiliou/vexio/releases/tag/v0.9.7-beta):
+All compiled native installers are published on the [**`v0.9.8-beta` Releases Page**](https://github.com/petrosvassiliou/vexio/releases/tag/v0.9.8-beta):
 
 | Platform | Architecture & Graphics Stack | Direct Installer Download |
 | :--- | :--- | :--- |
-| **Windows 11 Native** | `x64` (`Fluent WinUI 3` + `DirectX 12`) | [**`Vexio-Windows-v0.9.7-beta-x64.msix`**](https://github.com/petrosvassiliou/vexio/releases/download/v0.9.7-beta/Vexio-Windows-v0.9.7-beta-x64.msix) |
-| **Windows 11 Native** | `ARM64` (`Fluent WinUI 3` + `DirectX 12`) | [**`Vexio-Windows-v0.9.7-beta-arm64.msix`**](https://github.com/petrosvassiliou/vexio/releases/download/v0.9.7-beta/Vexio-Windows-v0.9.7-beta-arm64.msix) |
-| **macOS 15+ Native** | `Universal2` Apple Silicon + Intel (`Swift 6 Apple HIG` + `Metal` + `Quick Look`) | [**`Vexio-v0.9.7-beta-Universal2.dmg`**](https://github.com/petrosvassiliou/vexio/releases/download/v0.9.7-beta/Vexio-v0.9.7-beta-Universal2.dmg) |
-| **Android & Googlebook OS** | `arm64-v8a` + `x86_64` APK (`Jetpack Compose M3E` + `Vulkan`) | [**`Vexio-Android-Googlebook-v0.9.7-beta.apk`**](https://github.com/petrosvassiliou/vexio/releases/download/v0.9.7-beta/Vexio-Android-Googlebook-v0.9.7-beta.apk) |
-| **Android & Googlebook OS** | `arm64-v8a` + `x86_64` Play App Bundle (`AAB`) | [**`Vexio-Android-Googlebook-v0.9.7-beta.aab`**](https://github.com/petrosvassiliou/vexio/releases/download/v0.9.7-beta/Vexio-Android-Googlebook-v0.9.7-beta.aab) |
+| **Windows 11 Native** | `x64` (`Fluent WinUI 3` + `DirectX 12`) | [**`Vexio-Windows-v0.9.8-beta-x64.msix`**](https://github.com/petrosvassiliou/vexio/releases/download/v0.9.8-beta/Vexio-Windows-v0.9.8-beta-x64.msix) |
+| **Windows 11 Native** | `ARM64` (`Fluent WinUI 3` + `DirectX 12`) | [**`Vexio-Windows-v0.9.8-beta-arm64.msix`**](https://github.com/petrosvassiliou/vexio/releases/download/v0.9.8-beta/Vexio-Windows-v0.9.8-beta-arm64.msix) |
+| **macOS 15+ Native** | `Universal2` Apple Silicon + Intel (`Swift 6 Apple HIG` + `Metal` + `Quick Look`) | [**`Vexio-v0.9.8-beta-Universal2.dmg`**](https://github.com/petrosvassiliou/vexio/releases/download/v0.9.8-beta/Vexio-v0.9.8-beta-Universal2.dmg) |
+| **Android & Googlebook OS** | `arm64-v8a` + `x86_64` APK (`Jetpack Compose M3E` + `Vulkan`) | [**`Vexio-Android-Googlebook-v0.9.8-beta.apk`**](https://github.com/petrosvassiliou/vexio/releases/download/v0.9.8-beta/Vexio-Android-Googlebook-v0.9.8-beta.apk) |
+| **Android & Googlebook OS** | `arm64-v8a` + `x86_64` Play App Bundle (`AAB`) | [**`Vexio-Android-Googlebook-v0.9.8-beta.aab`**](https://github.com/petrosvassiliou/vexio/releases/download/v0.9.8-beta/Vexio-Android-Googlebook-v0.9.8-beta.aab) |
 
 ### Package Manager Manifests (`Homebrew` & `WinGet`)
 - **macOS (`Homebrew Cask` — [`packaging/homebrew/Casks/vexio.rb`](packaging/homebrew/Casks/vexio.rb)):**
@@ -74,7 +74,7 @@ Built strictly in **100% Native Kotlin** with **Jetpack Compose Material 3 Expre
 
 ---
 
-## Complete Feature Matrix (`v0.9.7-beta`)
+## Complete Feature Matrix (`v0.9.8-beta`)
 
 ### 1. Lossless Visio, Legacy Binary, draw.io, Diagram-as-Code & Offline AutoCAD Interop
 - **OpenXML Visio Packages (`vexio-vsdx`):** Lossless read/write for `.vsdx`, `.vssx`, `.vstx`, `.vsdm`, `.vssm`, and `.vstm`. Preserves unrecognized XML elements, custom OPC relationships, embedded raster/vector media, document metadata, themes/variants, master stencils, background pages, headers/footers, and `vbaProject.bin` streams across load → edit → save cycles.

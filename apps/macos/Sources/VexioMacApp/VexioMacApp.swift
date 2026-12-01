@@ -140,6 +140,20 @@ public enum VexioUnsavedChangesCoordinator {
             handleAlertResponse(response)
         }
     }
+
+    public static func confirmIfDirty(
+        for session: VexioDocumentSession,
+        attachedTo window: NSWindow?,
+        completion: @escaping @MainActor (_ shouldProceed: Bool) -> Void
+    ) {
+        let targetWindow = window ?? NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible })
+        targetWindow?.makeFirstResponder(nil)
+        guard session.checkHasUnsavedChangesLive() else {
+            completion(true)
+            return
+        }
+        promptSaveChanges(for: session, attachedTo: targetWindow, completion: completion)
+    }
 }
 
 @MainActor
@@ -150,16 +164,47 @@ public final class VexioAppDelegate: NSObject, NSApplicationDelegate {
     private struct WeakSessionEntry {
         weak var session: VexioDocumentSession?
         weak var window: NSWindow?
+        weak var closeHandler: AnyObject?
+        var requestCloseClosure: (@MainActor () -> Void)?
     }
 
     private var trackedSessions: [ObjectIdentifier: WeakSessionEntry] = [:]
 
-    public func registerSession(_ session: VexioDocumentSession, window: NSWindow?) {
-        trackedSessions[ObjectIdentifier(session)] = WeakSessionEntry(session: session, window: window)
+    public func registerSession(
+        _ session: VexioDocumentSession,
+        window: NSWindow?,
+        closeHandler: AnyObject? = nil,
+        requestCloseClosure: (@MainActor () -> Void)? = nil
+    ) {
+        trackedSessions[ObjectIdentifier(session)] = WeakSessionEntry(
+            session: session,
+            window: window,
+            closeHandler: closeHandler,
+            requestCloseClosure: requestCloseClosure
+        )
     }
 
     public func unregisterSession(_ session: VexioDocumentSession) {
         trackedSessions.removeValue(forKey: ObjectIdentifier(session))
+    }
+
+    public func requestCloseWindow(_ targetWindow: NSWindow?) {
+        let resolvedWindow = targetWindow ?? NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible })
+        guard let win = resolvedWindow else { return }
+        if let entry = trackedSessions.values.first(where: { $0.window === win }),
+           let closure = entry.requestCloseClosure {
+            closure()
+            return
+        }
+        if let entry = trackedSessions.values.first(where: { $0.session != nil }),
+           let session = entry.session {
+            VexioUnsavedChangesCoordinator.confirmIfDirty(for: session, attachedTo: win) { shouldClose in
+                guard shouldClose else { return }
+                win.close()
+            }
+            return
+        }
+        win.performClose(nil)
     }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
@@ -188,10 +233,14 @@ public final class VexioAppDelegate: NSObject, NSApplicationDelegate {
         if isConfirmedForceTerminating {
             return .terminateNow
         }
+        for window in NSApp.windows {
+            window.makeFirstResponder(nil)
+        }
         trackedSessions = trackedSessions.filter { $0.value.session != nil }
         let dirtyQueue: [(VexioDocumentSession, NSWindow?)] = trackedSessions.values.compactMap { entry in
-            guard let s = entry.session, s.hasUnsavedChanges else { return nil }
-            return (s, entry.window)
+            guard let s = entry.session, s.checkHasUnsavedChangesLive() else { return nil }
+            let win = entry.window ?? NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible })
+            return (s, win)
         }
         guard !dirtyQueue.isEmpty else {
             return .terminateNow
@@ -211,11 +260,12 @@ public final class VexioAppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         let (session, win) = queue[index]
-        guard session.hasUnsavedChanges else {
+        guard session.checkHasUnsavedChangesLive() else {
             confirmDirtyQueueForTermination(queue, index: index + 1)
             return
         }
-        VexioUnsavedChangesCoordinator.promptSaveChanges(for: session, attachedTo: win ?? NSApp.keyWindow) { [weak self] shouldProceed in
+        let hostWin = win ?? NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible })
+        VexioUnsavedChangesCoordinator.promptSaveChanges(for: session, attachedTo: hostWin) { [weak self] shouldProceed in
             guard let self else {
                 NSApp.reply(toApplicationShouldTerminate: shouldProceed)
                 return
@@ -379,6 +429,13 @@ public struct VexioGlobalMenuCommands: Commands {
                     }
                 }
             }
+
+            Divider()
+
+            Button("Close Window") {
+                (NSApp.delegate as? VexioAppDelegate)?.requestCloseWindow(NSApp.keyWindow)
+            }
+            .keyboardShortcut("w", modifiers: [.command])
         }
 
         // Insert Menu (Apple HIG Keynote / OmniGraffle Standard)

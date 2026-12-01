@@ -256,8 +256,11 @@ public struct VexioBackstageStartView: View {
                     VStack(alignment: .leading, spacing: 5) {
                         ForEach(recentURLs.prefix(10), id: \.path) { url in
                             Button {
-                                isPresented = false
-                                onOpenURLDirectly(url)
+                                VexioUnsavedChangesCoordinator.confirmIfDirty(for: session, attachedTo: NSApp.keyWindow) { shouldProceed in
+                                    guard shouldProceed else { return }
+                                    isPresented = false
+                                    onOpenURLDirectly(url)
+                                }
                             } label: {
                                 HStack(spacing: 8) {
                                     Image(systemName: "doc.richtext")
@@ -299,8 +302,11 @@ public struct VexioBackstageStartView: View {
             _ = first.loadObject(ofClass: URL.self) { droppedURL, _ in
                 guard let droppedURL else { return }
                 Task { @MainActor in
-                    isPresented = false
-                    onOpenURLDirectly(droppedURL)
+                    VexioUnsavedChangesCoordinator.confirmIfDirty(for: session, attachedTo: NSApp.keyWindow) { shouldProceed in
+                        guard shouldProceed else { return }
+                        isPresented = false
+                        onOpenURLDirectly(droppedURL)
+                    }
                 }
             }
             return true
@@ -313,8 +319,11 @@ public struct VexioBackstageStartView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Button {
-                    session.createNewBlankDiagram()
-                    dismissHub()
+                    VexioUnsavedChangesCoordinator.confirmIfDirty(for: session, attachedTo: NSApp.keyWindow) { shouldProceed in
+                        guard shouldProceed else { return }
+                        session.createNewBlankDiagram()
+                        dismissHub()
+                    }
                 } label: {
                     HStack(spacing: 14) {
                         ZStack {
@@ -370,14 +379,18 @@ public struct VexioBackstageStartView: View {
                 ) {
                     ForEach(starterTemplates, id: \.id) { tpl in
                         Button {
-                            session.loadStarterTemplate(tpl.id, undoManager: undoManager)
-                            session.applyPagePreset(
-                                i18n.unitPreference.isMetric ? .a4 : .letter,
-                                landscape: true,
-                                undoManager: nil
-                            )
-                            session.fitViewportToActivePage()
-                            dismissHub()
+                            VexioUnsavedChangesCoordinator.confirmIfDirty(for: session, attachedTo: NSApp.keyWindow) { shouldProceed in
+                                guard shouldProceed else { return }
+                                session.loadStarterTemplate(tpl.id, undoManager: undoManager)
+                                session.applyPagePreset(
+                                    i18n.unitPreference.isMetric ? .a4 : .letter,
+                                    landscape: true,
+                                    undoManager: nil
+                                )
+                                session.markCurrentStateAsClean()
+                                session.fitViewportToActivePage()
+                                dismissHub()
+                            }
                         } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 Image(systemName: tpl.icon)

@@ -63,47 +63,138 @@ private struct MacWindowUnifiedTitlebarAccessor: NSViewRepresentable {
     final class WindowCloseCoordinator: NSObject, NSWindowDelegate {
         weak var session: VexioDocumentSession?
         weak var attachedWindow: NSWindow?
+        nonisolated(unsafe) weak var forwardedDelegate: (any NSWindowDelegate)?
         private var isApprovedToClose: Bool = false
+        private var isPromptInFlight: Bool = false
+        private var didUpdateToken: NSObjectProtocol?
+        private var willCloseToken: NSObjectProtocol?
+
+        override nonisolated func responds(to aSelector: Selector!) -> Bool {
+            if super.responds(to: aSelector) {
+                return true
+            }
+            if let fwd = forwardedDelegate as? NSObjectProtocol {
+                return fwd.responds(to: aSelector)
+            }
+            return false
+        }
+
+        override nonisolated func forwardingTarget(for aSelector: Selector!) -> Any? {
+            if aSelector == #selector(NSWindowDelegate.windowShouldClose(_:)) {
+                return nil
+            }
+            if let fwd = forwardedDelegate as? NSObjectProtocol, fwd.responds(to: aSelector) {
+                return fwd
+            }
+            return super.forwardingTarget(for: aSelector)
+        }
 
         func bind(window: NSWindow, session: VexioDocumentSession) {
             self.session = session
-            if attachedWindow !== window || window.delegate !== self {
-                attachedWindow = window
-                window.delegate = self
+            let windowChanged = (attachedWindow !== window)
+            attachedWindow = window
+
+            reassertHooks(on: window)
+
+            if windowChanged {
+                if let tok = didUpdateToken { NotificationCenter.default.removeObserver(tok) }
+                if let tok = willCloseToken { NotificationCenter.default.removeObserver(tok) }
+
+                didUpdateToken = NotificationCenter.default.addObserver(
+                    forName: NSWindow.didUpdateNotification,
+                    object: window,
+                    queue: .main
+                ) { [weak self, weak window] _ in
+                    MainActor.assumeIsolated {
+                        guard let self, let window else { return }
+                        self.reassertHooks(on: window)
+                    }
+                }
+
+                willCloseToken = NotificationCenter.default.addObserver(
+                    forName: NSWindow.willCloseNotification,
+                    object: window,
+                    queue: .main
+                ) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        guard let self, let session = self.session else { return }
+                        if let appDel = NSApp.delegate as? VexioAppDelegate {
+                            appDel.unregisterSession(session)
+                        }
+                    }
+                }
             }
-            if window.isDocumentEdited != session.hasUnsavedChanges {
-                window.isDocumentEdited = session.hasUnsavedChanges
-            }
-            if window.representedURL != session.currentFileURL {
-                window.representedURL = session.currentFileURL
-            }
+
             if let appDel = NSApp.delegate as? VexioAppDelegate {
-                appDel.registerSession(session, window: window)
+                appDel.registerSession(
+                    session,
+                    window: window,
+                    closeHandler: self,
+                    requestCloseClosure: { [weak self, weak window] in
+                        guard let self, let window else { return }
+                        self.handleStandardCloseButton(nil)
+                    }
+                )
             }
         }
 
-        func windowShouldClose(_ sender: NSWindow) -> Bool {
+        private func reassertHooks(on window: NSWindow) {
+            if window.delegate !== self {
+                if let existing = window.delegate, !(existing is WindowCloseCoordinator) {
+                    forwardedDelegate = existing
+                }
+                window.delegate = self
+            }
+            if let closeBtn = window.standardWindowButton(.closeButton),
+               (closeBtn.target as AnyObject?) !== self || closeBtn.action != #selector(handleStandardCloseButton(_:)) {
+                closeBtn.target = self
+                closeBtn.action = #selector(handleStandardCloseButton(_:))
+            }
+            if let session {
+                if window.isDocumentEdited != session.hasUnsavedChanges {
+                    window.isDocumentEdited = session.hasUnsavedChanges
+                }
+                if window.representedURL != session.currentFileURL {
+                    window.representedURL = session.currentFileURL
+                }
+            }
+        }
+
+        @objc func handleStandardCloseButton(_ sender: Any?) {
+            guard let window = attachedWindow else { return }
+            if initiateControlledClose(on: window) {
+                window.close()
+            }
+        }
+
+        private func initiateControlledClose(on window: NSWindow) -> Bool {
             if isApprovedToClose {
                 return true
             }
             if let appDel = NSApp.delegate as? VexioAppDelegate, appDel.isConfirmedForceTerminating {
                 return true
             }
-            guard let session, session.hasUnsavedChanges else {
+            window.makeFirstResponder(nil)
+            guard let session, session.checkHasUnsavedChangesLive() else {
+                isApprovedToClose = true
                 return true
             }
-            VexioUnsavedChangesCoordinator.promptSaveChanges(for: session, attachedTo: sender) { [weak self, weak sender] shouldClose in
-                guard let self, let sender, shouldClose else { return }
+            guard !isPromptInFlight else {
+                return false
+            }
+            isPromptInFlight = true
+            VexioUnsavedChangesCoordinator.promptSaveChanges(for: session, attachedTo: window) { [weak self, weak window] shouldClose in
+                guard let self else { return }
+                self.isPromptInFlight = false
+                guard shouldClose, let window else { return }
                 self.isApprovedToClose = true
-                sender.close()
+                window.close()
             }
             return false
         }
 
-        func windowWillClose(_ notification: Notification) {
-            if let session, let appDel = NSApp.delegate as? VexioAppDelegate {
-                appDel.unregisterSession(session)
-            }
+        func windowShouldClose(_ sender: NSWindow) -> Bool {
+            initiateControlledClose(on: sender)
         }
     }
 
@@ -1147,8 +1238,16 @@ public struct VexioWorkspaceView: View {
             panel.beginSheetModal(for: window) { response in
                 guard response == .OK, let url = panel.url else { return }
                 Task { @MainActor in
-                    isBackstagePresented = false
-                    session.openLocalFile(from: url)
+                    let ext = url.pathExtension.lowercased()
+                    if ["vssx", "vss", "vssm"].contains(ext) {
+                        session.openLocalFile(from: url)
+                        return
+                    }
+                    VexioUnsavedChangesCoordinator.confirmIfDirty(for: session, attachedTo: window) { shouldProceed in
+                        guard shouldProceed else { return }
+                        isBackstagePresented = false
+                        session.openLocalFile(from: url)
+                    }
                 }
             }
         }
@@ -1300,25 +1399,55 @@ private struct VexioStencilNavigatorSidebar: View {
         "Network & Rack Equipment",
     ]
 
-    private var visibleCategories: [String] {
-        if selectedCategory != "All" && session.stencilCategories.contains(selectedCategory) {
-            return [selectedCategory]
-        }
-        return session.stencilCategories
+    private struct GroupedCategorySection: Identifiable {
+        let category: String
+        let count: Int
+        let pairedRows: [[VexioStencilMaster]]
+        var id: String { category }
     }
 
-    private func masters(in category: String) -> [VexioStencilMaster] {
+    private var groupedCategorySections: [GroupedCategorySection] {
         let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        return session.stencilCatalog.filter { master in
-            guard master.category == category else { return false }
-            guard !trimmed.isEmpty else { return true }
-            return master.name.localizedCaseInsensitiveContains(trimmed)
-                || master.category.localizedCaseInsensitiveContains(trimmed)
-                || master.prompt.localizedCaseInsensitiveContains(trimmed)
+        let allowedCategories: [String] = (selectedCategory != "All" && session.stencilCategories.contains(selectedCategory))
+            ? [selectedCategory]
+            : session.stencilCategories
+
+        var buckets: [String: [VexioStencilMaster]] = [:]
+        buckets.reserveCapacity(allowedCategories.count)
+        for master in session.stencilCatalog {
+            if !trimmed.isEmpty {
+                let matches = master.name.localizedCaseInsensitiveContains(trimmed)
+                    || master.category.localizedCaseInsensitiveContains(trimmed)
+                    || master.prompt.localizedCaseInsensitiveContains(trimmed)
+                if !matches { continue }
+            }
+            buckets[master.category, default: []].append(master)
         }
+
+        var sections: [GroupedCategorySection] = []
+        sections.reserveCapacity(allowedCategories.count)
+        for cat in allowedCategories {
+            guard let items = buckets[cat], !items.isEmpty else { continue }
+            var rows: [[VexioStencilMaster]] = []
+            rows.reserveCapacity((items.count + 1) / 2)
+            var idx = 0
+            while idx < items.count {
+                if idx + 1 < items.count {
+                    rows.append([items[idx], items[idx + 1]])
+                } else {
+                    rows.append([items[idx]])
+                }
+                idx += 2
+            }
+            sections.append(GroupedCategorySection(category: cat, count: items.count, pairedRows: rows))
+        }
+        return sections
     }
 
     var body: some View {
+        let isSearching = !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let sections = groupedCategorySections
+
         VStack(alignment: .leading, spacing: 0) {
             // Native macOS Sidebar Header & Action Controls
             VStack(alignment: .leading, spacing: 8) {
@@ -1336,7 +1465,9 @@ private struct VexioStencilNavigatorSidebar: View {
 
                         Button {
                             session.addSelectionToMyShapes(undoManager: undoManager)
-                            expandedCategories.insert("My Shapes")
+                            withAnimation(.snappy(duration: 0.20, extraBounce: 0.0)) {
+                                _ = expandedCategories.insert("My Shapes")
+                            }
                         } label: {
                             Image(systemName: "star.square.on.square")
                         }
@@ -1361,7 +1492,7 @@ private struct VexioStencilNavigatorSidebar: View {
                 .textFieldStyle(.roundedBorder)
                 .controlSize(.small)
 
-                // Native macOS Category Pop-Up Menu Picker (replaces horizontal scrolling capsule pills)
+                // Native macOS Category Pop-Up Menu Picker
                 Picker("Library", selection: $selectedCategory) {
                     Text("All Libraries (\(session.stencilCategories.count))").tag("All")
                     Divider()
@@ -1376,54 +1507,89 @@ private struct VexioStencilNavigatorSidebar: View {
 
             Divider()
 
-            // Native macOS Sidebar List with DisclosureGroups
-            List {
-                let isSearching = !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ForEach(visibleCategories, id: \.self) { category in
-                    let catMasters = masters(in: category)
-                    if !catMasters.isEmpty {
-                        DisclosureGroup(
-                            isExpanded: Binding(
-                                get: {
-                                    isSearching
-                                        || selectedCategory == category
-                                        || expandedCategories.contains(category)
-                                },
-                                set: { expanded in
-                                    if expanded {
-                                        expandedCategories.insert(category)
+            // 120Hz Smooth Collapsible Sidebar Sections (Pre-Paired Deterministic Rows + GPU Geometry Groups)
+            ScrollView(.vertical, showsIndicators: true) {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(sections) { section in
+                        let isExpanded = isSearching
+                            || selectedCategory == section.category
+                            || expandedCategories.contains(section.category)
+
+                        VStack(alignment: .leading, spacing: 0) {
+                            Button {
+                                guard !isSearching && selectedCategory != section.category else { return }
+                                withAnimation(.snappy(duration: 0.22, extraBounce: 0.0)) {
+                                    if expandedCategories.contains(section.category) {
+                                        expandedCategories.remove(section.category)
                                     } else {
-                                        expandedCategories.remove(category)
+                                        expandedCategories.insert(section.category)
                                     }
                                 }
-                            )
-                        ) {
-                            LazyVGrid(
-                                columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)],
-                                spacing: 6
-                            ) {
-                                ForEach(catMasters) { master in
-                                    stencilCard(for: master)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 12, height: 12)
+                                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+
+                                    Text(section.category)
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+
+                                    Spacer(minLength: 4)
+
+                                    Text("\(section.count)")
+                                        .font(.caption2.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1)
+                                        .background(
+                                            Capsule(style: .continuous)
+                                                .fill(Color.primary.opacity(0.06))
+                                        )
                                 }
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 6)
+                                .contentShape(Rectangle())
                             }
-                            .padding(.vertical, 4)
-                        } label: {
-                            HStack {
-                                Text(category)
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .lineLimit(1)
-                                Spacer()
-                                Text("\(catMasters.count)")
-                                    .font(.caption2.monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                            .buttonStyle(.plain)
+
+                            if isExpanded {
+                                VStack(spacing: 6) {
+                                    ForEach(Array(section.pairedRows.enumerated()), id: \.offset) { _, row in
+                                        HStack(spacing: 6) {
+                                            stencilCard(for: row[0])
+                                            if row.count > 1 {
+                                                stencilCard(for: row[1])
+                                            } else {
+                                                Color.clear
+                                                    .frame(maxWidth: .infinity, minHeight: 74, maxHeight: 74)
+                                            }
+                                        }
+                                    }
+                                }
+                                .padding(.horizontal, 8)
+                                .padding(.top, 2)
+                                .padding(.bottom, 8)
+                                .transition(
+                                    .asymmetric(
+                                        insertion: .opacity.animation(.easeOut(duration: 0.16)),
+                                        removal: .opacity.animation(.easeIn(duration: 0.10))
+                                    )
+                                )
                             }
                         }
+                        .clipped()
+                        .geometryGroup()
                     }
                 }
+                .padding(.vertical, 6)
+                .padding(.horizontal, 4)
             }
-            .listStyle(.sidebar)
         }
-        .background(.thickMaterial)
+        .background(VibrancySidebarContainer(material: .sidebar, blendingMode: .behindWindow) { Color.clear })
         .overlay(
             RoundedRectangle(cornerRadius: 6)
                 .strokeBorder(isStencilDropTargeted ? Color.accentColor : Color.clear, lineWidth: 2)
@@ -1471,6 +1637,7 @@ private struct VexioStencilNavigatorSidebar: View {
                 .lineLimit(1)
         }
         .padding(6)
+        .frame(maxWidth: .infinity)
         .background(
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(
