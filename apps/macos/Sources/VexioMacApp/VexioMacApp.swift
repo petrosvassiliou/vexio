@@ -631,16 +631,17 @@ public struct VexioGlobalMenuCommands: Commands {
             }
 
             Menu("Ruler & Measurement Units") {
-                ForEach(VexioUnitSystem.allCases) { unit in
-                    Button(unit.displayLabel) {
-                        VexioLocalization.shared.unitPreference = unit
-                    }
-                }
+                Button("System Locale Default") { VexioLocalization.shared.unitPreference = .osDefault }
+                Divider()
+                Button("Millimeters (mm)") { VexioLocalization.shared.unitPreference = .mm }
+                Button("Centimeters (cm)") { VexioLocalization.shared.unitPreference = .cm }
+                Button("Meters (m)") { VexioLocalization.shared.unitPreference = .m }
+                Button("Inches (in)") { VexioLocalization.shared.unitPreference = .inch }
             }
 
             Menu("Interface Language") {
                 ForEach(VexioAppLanguage.allCases) { lang in
-                    Button(lang.nativeLabel) {
+                    Button(lang.nativeDisplayName) {
                         VexioLocalization.shared.language = lang
                     }
                 }

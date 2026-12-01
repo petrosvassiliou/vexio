@@ -1,4 +1,4 @@
-name: Release — macOS Universal2 DMG (Swift 6 Liquid Glass + Metal)
+name: Release — macOS Universal2 DMG (Swift 6 Apple HIG + Metal)
 
 on:
   push:
