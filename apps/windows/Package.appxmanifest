@@ -12,7 +12,7 @@
   <Identity
     Name="VexioSuite.VexioWorkstation"
     Publisher="CN=Vexio Suite Engineering"
-    Version="0.9.5.0"
+    Version="0.9.6.0"
     ProcessorArchitecture="x64" />
 
   <mp:PhoneIdentity
@@ -74,6 +74,19 @@
             <uap:SupportedFileTypes>
               <uap:FileType ContentType="application/vnd.visio">.vsd</uap:FileType>
               <uap:FileType ContentType="application/vnd.visio.xml">.vdx</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap3:FileTypeAssociation>
+        </uap:Extension>
+
+        <!-- draw.io / diagrams.net & XML Diagrams (.drawio, .dio, .xml) -->
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap3:FileTypeAssociation Name="vexio-drawio-diagram">
+            <uap:DisplayName>draw.io / diagrams.net Diagram</uap:DisplayName>
+            <uap:EditFlags OpenIsSafe="true" />
+            <uap:SupportedFileTypes>
+              <uap:FileType ContentType="application/vnd.jgraph.mxfile">.drawio</uap:FileType>
+              <uap:FileType ContentType="application/vnd.jgraph.mxfile">.dio</uap:FileType>
+              <uap:FileType ContentType="application/xml">.xml</uap:FileType>
             </uap:SupportedFileTypes>
           </uap3:FileTypeAssociation>
         </uap:Extension>

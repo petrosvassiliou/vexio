@@ -9,6 +9,7 @@ pub mod crdt;
 pub mod data_link;
 pub mod diagram_text_interop;
 pub mod domains;
+pub mod drawio_interop;
 pub mod enterprise_plan2;
 pub mod export_print;
 pub mod ffi;

@@ -69,7 +69,9 @@
         "text/x-ldif": [".ldif"],
         "text/vnd.mermaid": [".mmd", ".mermaid"],
         "text/x-plantuml": [".puml", ".plantuml"],
-        "text/vnd.graphviz": [".dot", ".gv"]
+        "text/vnd.graphviz": [".dot", ".gv"],
+        "application/vnd.jgraph.mxfile": [".drawio", ".dio"],
+        "application/xml": [".xml"]
       },
       "launch_type": "multiple-clients"
     }

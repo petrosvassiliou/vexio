@@ -17,9 +17,9 @@
     <key>CFBundlePackageType</key>
     <string>XPC!</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.9.5-beta</string>
+    <string>0.9.6-beta</string>
     <key>CFBundleVersion</key>
-    <string>26</string>
+    <string>27</string>
     <key>NSExtension</key>
     <dict>
         <key>NSExtensionAttributes</key>
@@ -33,6 +33,7 @@
                 <string>com.microsoft.visio.stencil</string>
                 <string>com.microsoft.visio.template</string>
                 <string>com.microsoft.visio.legacy-drawing</string>
+                <string>net.diagrams.drawio</string>
             </array>
             <key>QLSupportsSearchableItems</key>
             <false/>

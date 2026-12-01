@@ -28,6 +28,10 @@ public enum VexioUnsavedChangesCoordinator {
         panel.title = i18n.t("saveAs")
         let formats: [(label: String, ext: String)] = [
             ("Visio Drawing (.vsdx)", "vsdx"),
+            ("draw.io Diagram (.drawio)", "drawio"),
+            ("draw.io Uncompressed XML (.xml)", "xml"),
+            ("draw.io Editable Vector SVG (.drawio.svg)", "drawio.svg"),
+            ("draw.io Editable Image PNG (.drawio.png)", "drawio.png"),
             ("Visio Stencil (.vssx)", "vssx"),
             ("Visio Template (.vstx)", "vstx"),
             ("Visio Legacy Binary (.vsd)", "vsd"),
@@ -327,14 +331,19 @@ public struct VexioGlobalMenuCommands: Commands {
             }
             .keyboardShortcut("n", modifiers: [.command])
 
-            Button("Open Diagram or CAD File…") {
+            Button("Open Diagram, draw.io, or CAD File…") {
                 NotificationCenter.default.post(name: .vexioOpenFileSheet, object: nil)
             }
             .keyboardShortcut("o", modifiers: [.command])
 
+            Button("Import / Edit draw.io XML…") {
+                NotificationCenter.default.post(name: .vexioOpenMarkupStudioSheet, object: nil)
+            }
+            .keyboardShortcut("m", modifiers: [.command, .option])
+
             Divider()
 
-            Button("Import Visio Stencil (.vssx / .vss)…") {
+            Button("Import Stencil (.vssx / .vss / draw.io .xml)…") {
                 NotificationCenter.default.post(name: .vexioImportStencilSheet, object: nil)
             }
             .keyboardShortcut("i", modifiers: [.command, .shift])
@@ -396,10 +405,9 @@ public struct VexioGlobalMenuCommands: Commands {
                     NotificationCenter.default.post(name: .vexioOpenBordersAndTitlesSheet, object: nil)
                 }
                 Divider()
-                Button("Mermaid / PlantUML / DOT Studio…") {
+                Button("draw.io XML / Mermaid / PlantUML / DOT Studio…") {
                     NotificationCenter.default.post(name: .vexioOpenMarkupStudioSheet, object: nil)
                 }
-                .keyboardShortcut("m", modifiers: [.command, .option])
                 Button("Presentation Mode & Slide Snippets…") {
                     NotificationCenter.default.post(name: .vexioOpenSlideSnippetsSheet, object: nil)
                 }

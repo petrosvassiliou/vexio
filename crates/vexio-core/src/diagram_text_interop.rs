@@ -27,6 +27,8 @@ pub enum DiagramMarkupFormat {
     Mermaid,
     PlantUml,
     GraphvizDot,
+    DrawioXml,
+    DrawioCompressed,
 }
 
 impl DiagramMarkupFormat {
@@ -35,6 +37,8 @@ impl DiagramMarkupFormat {
             "mermaid" | "mmd" => Self::Mermaid,
             "plantuml" | "puml" | "uml" | "pu" => Self::PlantUml,
             "dot" | "gv" | "graphviz" => Self::GraphvizDot,
+            "drawio" | "dio" | "xml" | "mxfile" | "mxgraph" | "drawio.xml" => Self::DrawioXml,
+            "drawio.compressed" | "drawio_compressed" | "drawio-compressed" => Self::DrawioCompressed,
             _ => Self::Auto,
         }
     }
@@ -44,6 +48,8 @@ impl DiagramMarkupFormat {
             Self::Auto | Self::Mermaid => "mermaid",
             Self::PlantUml => "plantuml",
             Self::GraphvizDot => "dot",
+            Self::DrawioXml => "drawio",
+            Self::DrawioCompressed => "drawio.compressed",
         }
     }
 }
@@ -233,8 +239,11 @@ impl MarkupGraph {
     }
 }
 
-/// Auto-detect whether `markup` is Mermaid, PlantUML, or Graphviz DOT.
+/// Auto-detect whether `markup` is draw.io XML (`mxfile`/`mxGraphModel`), Mermaid, PlantUML, or Graphviz DOT.
 pub fn detect_diagram_markup_format(markup: &str) -> DiagramMarkupFormat {
+    if crate::drawio_interop::looks_like_drawio_text(markup) {
+        return DiagramMarkupFormat::DrawioXml;
+    }
     let mut trimmed = markup.trim();
     // Strip optional YAML frontmatter `---\n...\n---`
     if let Some(after_open) = trimmed.strip_prefix("---") {
@@ -311,12 +320,24 @@ pub fn import_diagram_markup(
     if doc.page(page_id).is_none() {
         return Err(format!("Page {page_id} does not exist"));
     }
-    let resolved = match format {
-        DiagramMarkupFormat::Auto => detect_diagram_markup_format(markup),
-        other => other,
+    let resolved = if matches!(format, DiagramMarkupFormat::DrawioXml | DiagramMarkupFormat::DrawioCompressed)
+        || crate::drawio_interop::looks_like_drawio_text(markup)
+    {
+        DiagramMarkupFormat::DrawioXml
+    } else {
+        match format {
+            DiagramMarkupFormat::Auto => detect_diagram_markup_format(markup),
+            other => other,
+        }
     };
+    if matches!(resolved, DiagramMarkupFormat::DrawioXml | DiagramMarkupFormat::DrawioCompressed) {
+        return crate::drawio_interop::import_drawio_markup_into_document(doc, page_id, markup);
+    }
     let graph = match resolved {
-        DiagramMarkupFormat::Mermaid | DiagramMarkupFormat::Auto => parse_mermaid(markup)?,
+        DiagramMarkupFormat::Mermaid
+        | DiagramMarkupFormat::Auto
+        | DiagramMarkupFormat::DrawioXml
+        | DiagramMarkupFormat::DrawioCompressed => parse_mermaid(markup)?,
         DiagramMarkupFormat::PlantUml => parse_plantuml(markup)?,
         DiagramMarkupFormat::GraphvizDot => parse_graphviz_dot(markup)?,
     };
@@ -329,12 +350,24 @@ pub fn import_diagram_markup(
     materialize_markup_graph(doc, page_id, &graph, resolved)
 }
 
-/// Export `(doc, page_id)` into clean, round-trippable Mermaid, PlantUML, or Graphviz DOT markup!
+/// Export `(doc, page_id)` into clean, round-trippable draw.io XML, Mermaid, PlantUML, or Graphviz DOT markup!
 pub fn export_diagram_markup(
     doc: &VisioDocument,
     page_id: u32,
     format: DiagramMarkupFormat,
 ) -> Result<String, String> {
+    if format == DiagramMarkupFormat::DrawioXml {
+        if doc.page(page_id).is_none() {
+            return Err(format!("Page {page_id} not found"));
+        }
+        return Ok(crate::drawio_interop::export_page_drawio_xml(doc, page_id, false));
+    }
+    if format == DiagramMarkupFormat::DrawioCompressed {
+        if doc.page(page_id).is_none() {
+            return Err(format!("Page {page_id} not found"));
+        }
+        return Ok(crate::drawio_interop::export_page_drawio_xml(doc, page_id, true));
+    }
     let page = doc
         .page(page_id)
         .ok_or_else(|| format!("Page {page_id} not found"))?;
@@ -436,6 +469,12 @@ pub fn export_diagram_markup(
     }
 
     match resolved {
+        DiagramMarkupFormat::DrawioXml => {
+            Ok(crate::drawio_interop::export_page_drawio_xml(doc, page_id, false))
+        }
+        DiagramMarkupFormat::DrawioCompressed => {
+            Ok(crate::drawio_interop::export_page_drawio_xml(doc, page_id, true))
+        }
         DiagramMarkupFormat::Mermaid | DiagramMarkupFormat::Auto => {
             let mut out = String::from("flowchart TD\n");
             for (cid, ctitle, members) in &container_shapes {

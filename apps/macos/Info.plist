@@ -21,9 +21,9 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.9.5-beta</string>
+    <string>0.9.6-beta</string>
     <key>CFBundleVersion</key>
-    <string>26</string>
+    <string>27</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.graphics-design</string>
     <key>LSMinimumSystemVersion</key>
@@ -129,6 +129,30 @@
             <key>LSItemContentTypes</key>
             <array>
                 <string>com.autodesk.dxf</string>
+            </array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>draw.io / diagrams.net Diagram (.drawio, .dio)</string>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+            <key>LSHandlerRank</key>
+            <string>Default</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>net.diagrams.drawio</string>
+            </array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>draw.io / Visio XML Diagram (.xml)</string>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.xml</string>
             </array>
         </dict>
     </array>
@@ -299,6 +323,30 @@
                 <array>
                     <string>image/vnd.dxf</string>
                     <string>application/dxf</string>
+                </array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>net.diagrams.drawio</string>
+            <key>UTTypeDescription</key>
+            <string>draw.io Diagram</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.xml</string>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>drawio</string>
+                    <string>dio</string>
+                </array>
+                <key>public.mime-type</key>
+                <array>
+                    <string>application/vnd.jgraph.mxfile</string>
+                    <string>application/x-drawio</string>
                 </array>
             </dict>
         </dict>

@@ -38,6 +38,10 @@ pub enum CoreError {
     UnsupportedExtension(String),
 }
 
+pub(crate) fn attach_default_ports_if_empty(sh: &mut VisioShape) {
+    attach_cardinal_ports_to_shape(sh);
+}
+
 fn attach_cardinal_ports_to_shape(sh: &mut VisioShape) {
     if !sh.sheet.connection_points.is_empty() {
         return;
@@ -433,7 +437,88 @@ impl DocumentSession {
                     .map_err(CoreError::UnsupportedExtension)?;
                 self.doc = doc;
             }
-            _ => return Err(CoreError::UnsupportedExtension(clean_ext)),
+            "drawio" | "dio" | "drawio.xml" | "drawio.compressed" => {
+                self.doc = crate::drawio_interop::import_drawio_bytes_to_document(
+                    bytes,
+                    "draw.io Diagram",
+                )
+                .map_err(CoreError::UnsupportedExtension)?;
+            }
+            "xml" => {
+                if crate::drawio_interop::contains_drawio_payload(bytes) {
+                    self.doc = crate::drawio_interop::import_drawio_bytes_to_document(
+                        bytes,
+                        "draw.io XML Diagram",
+                    )
+                    .map_err(CoreError::UnsupportedExtension)?;
+                } else {
+                    self.doc = vexio_vsd_legacy::read_legacy_auto(bytes, "vdx")?;
+                }
+            }
+            "drawio.svg" | "svg" => {
+                if crate::drawio_interop::contains_drawio_payload(bytes) {
+                    self.doc = crate::drawio_interop::import_drawio_bytes_to_document(
+                        bytes,
+                        "draw.io SVG Diagram",
+                    )
+                    .map_err(CoreError::UnsupportedExtension)?;
+                } else {
+                    let mut doc = VisioDocument::new_blank("Imported SVG Vector");
+                    if let Some(page) = doc.page_mut(1) {
+                        let mut sh = VisioShape::new_rect(1, "SVG Artwork", 5.5, 4.25, 6.0, 4.5);
+                        sh.kind = ShapeKind::ForeignObject;
+                        sh.sheet.set_formula("FillPattern", "0", Some(Unit::Number));
+                        sh.sheet.set_formula("LinePattern", "0", Some(Unit::Number));
+                        sh.foreign_data = Some(vexio_shapesheet::ForeignMediaData {
+                            media_type: "SVG".into(),
+                            rel_id: None,
+                            data: bytes.to_vec(),
+                        });
+                        attach_cardinal_ports_to_shape(&mut sh);
+                        page.shapes.push(sh);
+                    }
+                    ReactiveEngine::recalculate_document(&mut doc);
+                    self.doc = doc;
+                }
+            }
+            "drawio.png" | "png" => {
+                if crate::drawio_interop::contains_drawio_payload(bytes) {
+                    self.doc = crate::drawio_interop::import_drawio_bytes_to_document(
+                        bytes,
+                        "draw.io PNG Diagram",
+                    )
+                    .map_err(CoreError::UnsupportedExtension)?;
+                } else {
+                    let mut doc = VisioDocument::new_blank("Imported PNG Image");
+                    if let Some(page) = doc.page_mut(1) {
+                        let mut sh = VisioShape::new_rect(1, "PNG Image", 5.5, 4.25, 6.0, 4.5);
+                        sh.kind = ShapeKind::ForeignObject;
+                        sh.sheet.set_formula("FillPattern", "0", Some(Unit::Number));
+                        sh.sheet.set_formula("LinePattern", "0", Some(Unit::Number));
+                        sh.foreign_data = Some(vexio_shapesheet::ForeignMediaData {
+                            media_type: "PNG".into(),
+                            rel_id: None,
+                            data: bytes.to_vec(),
+                        });
+                        attach_cardinal_ports_to_shape(&mut sh);
+                        page.shapes.push(sh);
+                    }
+                    ReactiveEngine::recalculate_document(&mut doc);
+                    self.doc = doc;
+                }
+            }
+            _ => {
+                // Final auto-detection fallback if file has custom/compound suffix carrying draw.io XML
+                if crate::drawio_interop::contains_drawio_payload(bytes) {
+                    self.doc = crate::drawio_interop::import_drawio_bytes_to_document(
+                        bytes,
+                        "draw.io Diagram",
+                    )
+                    .map_err(CoreError::UnsupportedExtension)?;
+                } else {
+                    return Err(CoreError::UnsupportedExtension(clean_ext));
+                }
+            }
         }
         self.journal = CommandJournal::new();
         self.sync_document_masters_to_stencil_shelf();
@@ -501,6 +586,16 @@ impl DocumentSession {
                     .map(String::into_bytes)
                     .map_err(CoreError::UnsupportedExtension)
             }
+            "drawio" | "dio" | "xml" | "drawio.xml" => {
+                Ok(crate::drawio_interop::export_drawio_xml(&self.doc, false).into_bytes())
+            }
+            "drawio.compressed" | "drawio-compressed" | "drawio_compressed" => {
+                Ok(crate::drawio_interop::export_drawio_xml(&self.doc, true).into_bytes())
+            }
+            "drawio.svg" => {
+                Ok(crate::drawio_interop::export_drawio_svg(&self.doc, pid).into_bytes())
+            }
+            "drawio.png" => Ok(crate::drawio_interop::export_drawio_png(&self.doc, pid, 192)),
             "docx" => crate::enterprise_plan2::export_word_process_spec_docx(&self.doc)
                 .map_err(|e| CoreError::UnsupportedExtension(e.to_string())),
             "powerautomate" | "flow.json" => crate::plan2_connectors::export_power_automate_flow_json(
@@ -760,7 +855,21 @@ impl DocumentSession {
             .trim()
             .to_ascii_lowercase();
 
+        if crate::drawio_interop::is_drawio_mxlibrary_bytes(bytes) {
+            let fallback = clean_stencil_stem(file_name);
+            let (lib_title, masters) =
+                crate::drawio_interop::parse_drawio_mxlibrary_masters(&fallback, bytes)
+                    .map_err(CoreError::UnsupportedExtension)?;
+            let previews = self.register_imported_masters_pack(&lib_title, masters, &[], &[]);
+            return Ok(vec![(lib_title, previews)]);
+        }
+
         if ext == "svg" || ext == "png" {
+            if crate::drawio_interop::contains_drawio_payload(bytes) {
+                return self
+                    .import_single_stencil_doc_pack(file_name, "drawio", bytes)
+                    .map(|res| vec![res]);
+            }
             let stem = clean_stencil_stem(file_name);
             let pack_title = "Imported Vector Icons".to_string();
             let master = build_foreign_icon_master(1, &stem, &pack_title, &ext, bytes);
@@ -854,12 +963,25 @@ impl DocumentSession {
 
             if matches!(
                 item_ext.as_str(),
-                "vssx" | "vssm" | "vstx" | "vsdx" | "vss" | "vsd" | "vst" | "vdx"
+                "vssx" | "vssm" | "vstx" | "vsdx" | "vss" | "vsd" | "vst" | "vdx" | "drawio" | "dio" | "xml"
             ) {
                 let mut buf = Vec::new();
                 if let Ok(mut zf) = archive.by_index(idx) {
                     if zf.read_to_end(&mut buf).is_ok() && !buf.is_empty() {
-                        if let Ok(pack) = self.import_single_stencil_doc_pack(file_only, &item_ext, &buf) {
+                        if crate::drawio_interop::is_drawio_mxlibrary_bytes(&buf) {
+                            let fallback = clean_stencil_stem(file_only);
+                            if let Ok((lib_title, masters)) =
+                                crate::drawio_interop::parse_drawio_mxlibrary_masters(&fallback, &buf)
+                            {
+                                let previews =
+                                    self.register_imported_masters_pack(&lib_title, masters, &[], &[]);
+                                if !previews.is_empty() {
+                                    results.push((lib_title, previews));
+                                }
+                            }
+                        } else if let Ok(pack) =
+                            self.import_single_stencil_doc_pack(file_only, &item_ext, &buf)
+                        {
                             if !pack.1.is_empty() {
                                 results.push(pack);
                             }
@@ -920,6 +1042,22 @@ impl DocumentSession {
         let imported_doc = match ext {
             "vss" | "vsd" | "vst" | "vdx" | "vdw" => {
                 vexio_vsd_legacy::read_legacy_auto(bytes, ext)?
+            }
+            "drawio" | "dio" => crate::drawio_interop::import_drawio_bytes_to_document(
+                bytes,
+                &clean_stencil_stem(file_name),
+            )
+            .map_err(CoreError::UnsupportedExtension)?,
+            "xml" => {
+                if crate::drawio_interop::contains_drawio_payload(bytes) {
+                    crate::drawio_interop::import_drawio_bytes_to_document(
+                        bytes,
+                        &clean_stencil_stem(file_name),
+                    )
+                    .map_err(CoreError::UnsupportedExtension)?
+                } else {
+                    vexio_vsd_legacy::read_legacy_auto(bytes, "vdx")?
+                }
             }
             _ => {
                 let (d, _) = read_vsdx(bytes)?;

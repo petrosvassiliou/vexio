@@ -16,6 +16,7 @@ public extension UTType {
     static let visioLegacyDrawing = UTType(importedAs: "com.microsoft.visio.legacy-drawing")
     static let autoCADDWG = UTType(importedAs: "com.autodesk.dwg")
     static let autoCADDXF = UTType(importedAs: "com.autodesk.dxf")
+    static let drawioDiagram = UTType(importedAs: "net.diagrams.drawio")
 
     var vexioCanonicalExtension: String {
         switch self {
@@ -26,6 +27,8 @@ public extension UTType {
         case .visioLegacyDrawing: return "vsd"
         case .autoCADDWG: return "dwg"
         case .autoCADDXF: return "dxf"
+        case .drawioDiagram: return "drawio"
+        case .xml: return "xml"
         case .pdf: return "pdf"
         case .svg: return "svg"
         case .jpeg: return "jpg"
@@ -129,6 +132,10 @@ public enum FormulaWriteMode: String, CaseIterable, Identifiable, Sendable {
 
 public enum VexioExportFormat: String, CaseIterable, Identifiable, Sendable {
     case vsdx
+    case drawio
+    case drawioXml = "drawio.xml"
+    case drawioSvg = "drawio.svg"
+    case drawioPng = "drawio.png"
     case jpg
     case png
     case pdf
@@ -146,6 +153,10 @@ public enum VexioExportFormat: String, CaseIterable, Identifiable, Sendable {
     public var displayName: String {
         switch self {
         case .vsdx: return "Visio Drawing (.vsdx)"
+        case .drawio: return "draw.io Diagram (.drawio)"
+        case .drawioXml: return "draw.io Uncompressed XML (.xml)"
+        case .drawioSvg: return "draw.io Editable Vector SVG (.drawio.svg)"
+        case .drawioPng: return "draw.io Editable Image PNG (.drawio.png)"
         case .jpg: return "High-DPI JPEG Image (.jpg)"
         case .png: return "High-DPI PNG Image (.png)"
         case .pdf: return "Vector PDF/A (.pdf)"
@@ -162,6 +173,7 @@ public enum VexioExportFormat: String, CaseIterable, Identifiable, Sendable {
 
     public var defaultFileExtension: String {
         switch self {
+        case .drawioXml: return "xml"
         case .powerautomate: return "flow.json"
         case .powerbi: return "pbi.json"
         default: return rawValue
@@ -171,6 +183,10 @@ public enum VexioExportFormat: String, CaseIterable, Identifiable, Sendable {
     public var contentType: UTType {
         switch self {
         case .vsdx: return .visioDrawing
+        case .drawio: return .drawioDiagram
+        case .drawioXml: return .xml
+        case .drawioSvg: return .svg
+        case .drawioPng: return .png
         case .jpg: return .jpeg
         case .png: return .png
         case .pdf: return .pdf
@@ -4211,6 +4227,19 @@ public final class VexioDocumentSession: ReferenceFileDocument, ObservableObject
     }
 
     public func pasteClipboardAt(canvasInches point: CGPoint, undoManager: UndoManager?) {
+        if let pbString = NSPasteboard.general.string(forType: .string) {
+            let trimmed = pbString.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.contains("<mxfile")
+                || trimmed.contains("<mxGraphModel")
+                || trimmed.contains("<mxCell")
+                || trimmed.hasPrefix("%3Cmxfile")
+                || trimmed.hasPrefix("%3cmxfile")
+                || trimmed.hasPrefix("%3CmxGraphModel")
+                || trimmed.hasPrefix("%3cmxGraphModel") {
+                importDiagramMarkup(markup: trimmed, formatSlug: "drawio", undoManager: undoManager)
+                return
+            }
+        }
         let sourceIds = clipboardShapeIds.isEmpty
             ? (selectedShapeIds.isEmpty ? [selectedShapeId] : selectedShapeIds)
             : clipboardShapeIds
@@ -5694,6 +5723,32 @@ public final class VexioDocumentSession: ReferenceFileDocument, ObservableObject
         do {
             let created = try core.importMarkup(pageId: activePageId, markup: markup, formatSlug: formatSlug)
             registerJournalUndoStep(actionName: "Import Diagram Markup", undoManager: undoManager)
+            let probeJSON = core.getStateJSON(activePageId: activePageId)
+            if let pData = probeJSON.data(using: .utf8),
+               let pRoot = try? JSONSerialization.jsonObject(with: pData) as? [String: Any],
+               let rawPages = pRoot["pages"] as? [[String: Any]], !rawPages.isEmpty {
+                let parsedPages: [VexioPageSummary] = rawPages.compactMap { p in
+                    guard let pid = p["id"] as? Int, pid >= 0 else { return nil }
+                    let name = (p["name"] as? String) ?? "Page-\(pid)"
+                    let bg = (p["isBackground"] as? Bool) ?? false
+                    let wIn = (p["widthIn"] as? Double) ?? pageWidthInches
+                    let hIn = (p["heightIn"] as? Double) ?? pageHeightInches
+                    let bpidInt = (p["backPageId"] as? Int) ?? 0
+                    let colorHex = (p["pageColorHex"] as? String) ?? "#FFFFFF"
+                    return VexioPageSummary(
+                        id: UInt32(pid),
+                        title: name,
+                        isBackgroundPage: bg,
+                        widthInches: wIn,
+                        heightInches: hIn,
+                        backPageId: bpidInt > 0 ? UInt32(bpidInt) : 0,
+                        pageColorHex: colorHex.isEmpty ? "#FFFFFF" : colorHex
+                    )
+                }
+                if !parsedPages.isEmpty {
+                    pages = parsedPages
+                }
+            }
             syncSelectedShapeMetadataFromCore()
             fitViewportToActivePage()
             core.renderViewportFrame()
@@ -6119,7 +6174,23 @@ public final class VexioDocumentSession: ReferenceFileDocument, ObservableObject
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
         do {
             let bytes = try Data(contentsOf: url)
-            let resolvedExt = ext.isEmpty ? "vsdx" : ext
+            if ["xml", "drawio", "dio"].contains(ext),
+               let head = String(data: bytes.prefix(1024), encoding: .utf8),
+               head.contains("<mxlibrary") {
+                importVisioStencilFile(from: url)
+                return
+            }
+            let lowerName = url.lastPathComponent.lowercased()
+            let resolvedExt: String
+            if lowerName.hasSuffix(".drawio.svg") {
+                resolvedExt = "drawio.svg"
+            } else if lowerName.hasSuffix(".drawio.png") {
+                resolvedExt = "drawio.png"
+            } else if lowerName.hasSuffix(".drawio.xml") {
+                resolvedExt = "drawio.xml"
+            } else {
+                resolvedExt = ext.isEmpty ? "vsdx" : ext
+            }
             try core.replaceWithFileData(bytes, formatExtension: resolvedExt)
             currentFileURL = url
             sourceFormatExtension = resolvedExt
@@ -6189,7 +6260,17 @@ public final class VexioDocumentSession: ReferenceFileDocument, ObservableObject
     }
 
     public func saveToURL(_ url: URL) throws {
-        let ext = url.pathExtension.isEmpty ? "vsdx" : url.pathExtension.lowercased()
+        let lowerName = url.lastPathComponent.lowercased()
+        let ext: String
+        if lowerName.hasSuffix(".drawio.svg") {
+            ext = "drawio.svg"
+        } else if lowerName.hasSuffix(".drawio.png") {
+            ext = "drawio.png"
+        } else if lowerName.hasSuffix(".drawio.xml") {
+            ext = "drawio.xml"
+        } else {
+            ext = url.pathExtension.isEmpty ? "vsdx" : url.pathExtension.lowercased()
+        }
         let snap = try core.saveFormat(ext)
         try snap.data.write(to: url, options: .atomic)
         currentFileURL = url

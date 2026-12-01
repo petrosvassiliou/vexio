@@ -2957,7 +2957,10 @@ pub extern "system" fn Java_com_vexio_core_NativeBridge_nativeImportMarkup<'loca
         let doc = unsafe { &mut *(doc_ptr as *mut VexioDoc) };
         doc.session
             .import_diagram_markup(page_id as u32, &markup_s, &fmt_s)
-            .map(|st| st.nodes_created as jint)
+            .map(|st| {
+                let total = st.nodes_created + st.containers_created;
+                (if total > 0 { total } else { st.connectors_created }) as jint
+            })
             .unwrap_or(-1)
     }))
     .unwrap_or(-1)

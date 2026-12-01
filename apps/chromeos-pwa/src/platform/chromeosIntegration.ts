@@ -49,15 +49,18 @@ declare global {
 
 const VISIO_FILE_PICKER_TYPES = [
   {
-    description: 'Microsoft Visio, Stencil Archives, Metafile & CAD Drawings (.vsdx, .vsd, .vssx, .vss, .zip, .svg, .dwg, .dxf)',
+    description: 'Visio, draw.io, XML, Stencil Archives & CAD Drawings (.vsdx, .drawio, .xml, .vsd, .vssx, .zip, .svg, .png, .dwg, .dxf)',
     accept: {
       'application/vnd.ms-visio.drawing.main+xml': ['.vsdx'],
       'application/vnd.ms-visio.drawing.macroEnabled.main+xml': ['.vsdm'],
       'application/vnd.ms-visio.stencil.main+xml': ['.vssx', '.vssm'],
       'application/vnd.ms-visio.template.main+xml': ['.vstx', '.vstm'],
       'application/vnd.visio': ['.vsd', '.vss', '.vst', '.vdx', '.vdw'],
+      'application/vnd.jgraph.mxfile': ['.drawio', '.dio'],
+      'application/xml': ['.xml'],
       'application/zip': ['.zip'],
       'image/svg+xml': ['.svg'],
+      'image/png': ['.png'],
       'application/acad': ['.dwg'],
       'image/vnd.dxf': ['.dxf'],
       'image/x-emf': ['.emf'],
@@ -68,6 +71,10 @@ const VISIO_FILE_PICKER_TYPES = [
 ];
 
 export function extractExtension(filename: string): string {
+  const low = filename.toLowerCase();
+  if (low.endsWith('.drawio.svg')) return 'drawio.svg';
+  if (low.endsWith('.drawio.png')) return 'drawio.png';
+  if (low.endsWith('.drawio.xml')) return 'drawio.xml';
   const idx = filename.lastIndexOf('.');
   return idx >= 0 ? filename.slice(idx + 1).toLowerCase() : 'vsdx';
 }
@@ -121,7 +128,7 @@ export async function openLocalDiagramFile(): Promise<OpenedLocalFile | null> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.vsdx,.vsdm,.vssx,.vssm,.vstx,.vstm,.vsd,.vss,.vst,.vdx,.vdw,.zip,.svg,.dwg,.dxf,.emf,.wmf,.ldif';
+    input.accept = '.vsdx,.vsdm,.vssx,.vssm,.vstx,.vstm,.vsd,.vss,.vst,.vdx,.vdw,.drawio,.dio,.xml,.zip,.svg,.png,.dwg,.dxf,.emf,.wmf,.ldif';
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file) {

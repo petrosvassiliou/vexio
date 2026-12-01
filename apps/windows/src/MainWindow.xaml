@@ -198,6 +198,10 @@
                             <Button.Flyout>
                                 <MenuFlyout x:Name="TopExportMenuFlyout" Opened="OnTopFlyoutOpened" Closed="OnTopFlyoutClosed">
                                     <MenuFlyoutItem Text="Save As... (Ctrl+Shift+S)" Click="OnSaveAsClick" />
+                                    <MenuFlyoutItem Text="Import / Edit draw.io XML..." Click="OnOpenMarkupStudioClick" />
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem Text="Export draw.io Diagram (.drawio)" Click="OnExportDrawioClick" />
+                                    <MenuFlyoutItem Text="Export draw.io XML (.xml)" Click="OnExportDrawioXmlClick" />
                                     <MenuFlyoutSeparator />
                                     <MenuFlyoutItem Text="Export Archival PDF/A (.pdf)" Click="OnExportPdfClick" />
                                     <MenuFlyoutItem Text="Export Vector SVG (.svg)" Click="OnExportSvgClick" />
@@ -884,8 +888,8 @@
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal" Spacing="4" Height="56">
                                     <Button Style="{StaticResource VexioRibbonButtonStyle}" Click="OnOpenMarkupStudioClick" FontWeight="SemiBold"
-                                            Content="Mermaid / PlantUML / DOT…"
-                                            ToolTipService.ToolTip="Bidirectional Mermaid (.mmd), PlantUML (.puml) &amp; Graphviz DOT (.dot) Studio" />
+                                            Content="draw.io XML / Mermaid / DOT…"
+                                            ToolTipService.ToolTip="Bidirectional draw.io (.drawio / .xml), Mermaid (.mmd), PlantUML (.puml) &amp; Graphviz DOT (.dot) Studio" />
                                     <Button Style="{StaticResource VexioRibbonButtonStyle}" Click="OnOpenMacroEditorClick" FontWeight="SemiBold"
                                             Content="Sandboxed Macro Editor (Alt+F9)" />
                                 </StackPanel>
@@ -1646,7 +1650,7 @@
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                                     <Button Click="OnCheckUpdatesClick" Content="Check for Updates Now" />
-                                    <TextBlock x:Name="BackstageUpdateStatusText" Text="Vexio v0.9.5-beta • Automatic background update check enabled."
+                                    <TextBlock x:Name="BackstageUpdateStatusText" Text="Vexio v0.9.6-beta • Automatic background update check enabled."
                                                FontSize="12" Opacity="0.8" VerticalAlignment="Center" />
                                 </StackPanel>
                             </StackPanel>

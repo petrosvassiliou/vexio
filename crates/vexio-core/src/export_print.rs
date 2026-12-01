@@ -2097,6 +2097,16 @@ pub fn export_page_jpeg(doc: &VisioDocument, page_id: u32, dpi: u32, quality: u8
 }
 
 pub fn encode_rgba_to_png(width: u32, height: u32, rgba: &[u8], dpi: u32) -> Vec<u8> {
+    encode_rgba_to_png_with_text_chunks(width, height, rgba, dpi, &[])
+}
+
+pub fn encode_rgba_to_png_with_text_chunks(
+    width: u32,
+    height: u32,
+    rgba: &[u8],
+    dpi: u32,
+    text_chunks: &[(&str, &str)],
+) -> Vec<u8> {
     let mut png = Vec::new();
     png.extend_from_slice(&[137, 80, 78, 71, 13, 10, 26, 10]);
 
@@ -2112,6 +2122,21 @@ pub fn encode_rgba_to_png(width: u32, height: u32, rgba: &[u8], dpi: u32) -> Vec
     phys.extend_from_slice(&ppm.to_be_bytes());
     phys.push(1);
     write_png_chunk(&mut png, b"pHYs", &phys);
+
+    for (keyword, text) in text_chunks {
+        let kw_bytes: Vec<u8> = keyword
+            .bytes()
+            .filter(|&b| (32..=126).contains(&b))
+            .take(79)
+            .collect();
+        if !kw_bytes.is_empty() {
+            let mut payload = Vec::with_capacity(kw_bytes.len() + 1 + text.len());
+            payload.extend_from_slice(&kw_bytes);
+            payload.push(0u8);
+            payload.extend_from_slice(text.as_bytes());
+            write_png_chunk(&mut png, b"tEXt", &payload);
+        }
+    }
 
     let row_bytes = (width as usize) * 4;
     let mut raw_scanlines = Vec::with_capacity(height as usize * (row_bytes + 1));

@@ -104,6 +104,8 @@
                 <data android:mimeType="image/vnd.dwg" />
                 <data android:mimeType="image/vnd.dxf" />
                 <data android:mimeType="application/dxf" />
+                <data android:mimeType="application/vnd.jgraph.mxfile" />
+                <data android:mimeType="application/x-drawio" />
             </intent-filter>
 
             <!-- Extension-based intent filter for Files app / SAF providers serving generic octet-stream MIME -->
@@ -123,6 +125,8 @@
                 <data android:pathSuffix=".vsd" />
                 <data android:pathSuffix=".dwg" />
                 <data android:pathSuffix=".dxf" />
+                <data android:pathSuffix=".drawio" />
+                <data android:pathSuffix=".dio" />
                 <data android:pathSuffix=".VSDX" />
                 <data android:pathSuffix=".VSDM" />
                 <data android:pathSuffix=".VSSX" />
@@ -130,6 +134,8 @@
                 <data android:pathSuffix=".VSD" />
                 <data android:pathSuffix=".DWG" />
                 <data android:pathSuffix=".DXF" />
+                <data android:pathSuffix=".DRAWIO" />
+                <data android:pathSuffix=".DIO" />
             </intent-filter>
         </activity>
 

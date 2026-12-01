@@ -5397,8 +5397,14 @@ pub unsafe extern "C" fn vexio_doc_import_markup(
         match d.session.import_diagram_markup(page_id, markup_s, fmt_s) {
             Ok(stats) => {
                 if !out_nodes_created.is_null() {
+                    let total_shapes = stats.nodes_created + stats.containers_created;
+                    let reported = if total_shapes > 0 {
+                        total_shapes
+                    } else {
+                        stats.connectors_created
+                    };
                     // SAFETY: `out_nodes_created` verified non-null.
-                    unsafe { *out_nodes_created = stats.nodes_created as u32 };
+                    unsafe { *out_nodes_created = reported as u32 };
                 }
                 VexioStatus::Ok
             }

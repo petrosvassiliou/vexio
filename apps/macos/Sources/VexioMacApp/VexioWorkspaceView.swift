@@ -1161,6 +1161,10 @@ public struct VexioWorkspaceView: View {
             .visioStencil,
             .visioTemplate,
             .visioLegacyDrawing,
+            .drawioDiagram,
+            .xml,
+            .svg,
+            .png,
             .autoCADDWG,
             .autoCADDXF,
             .data,
@@ -1186,6 +1190,7 @@ public struct VexioWorkspaceView: View {
             .visioDrawing,
             .visioTemplate,
             .visioLegacyDrawing,
+            .drawioDiagram,
             .zip,
             .svg,
             .png,
@@ -1224,6 +1229,10 @@ public struct VexioWorkspaceView: View {
         panel.title = i18n.t("saveAs")
         let formats: [(label: String, ext: String)] = [
             ("Visio Drawing (.vsdx)", "vsdx"),
+            ("draw.io Diagram (.drawio)", "drawio"),
+            ("draw.io Uncompressed XML (.xml)", "xml"),
+            ("draw.io Editable Vector SVG (.drawio.svg)", "drawio.svg"),
+            ("draw.io Editable Image PNG (.drawio.png)", "drawio.png"),
             ("Visio Stencil (.vssx)", "vssx"),
             ("Visio Template (.vstx)", "vstx"),
             ("Visio Legacy Binary (.vsd)", "vsd"),
@@ -1255,8 +1264,8 @@ public struct VexioWorkspaceView: View {
                 guard response == .OK, var chosenURL = panel.url else { return }
                 let idx = max(0, min(popup.indexOfSelectedItem, formats.count - 1))
                 let chosenExt = formats[idx].ext
-                if chosenURL.pathExtension.lowercased() != chosenExt {
-                    chosenURL = chosenURL.deletingPathExtension().appendingPathExtension(chosenExt)
+                if chosenURL.pathExtension.lowercased() != chosenExt && !chosenURL.lastPathComponent.lowercased().hasSuffix(".\(chosenExt)") {
+                    chosenURL = URL(fileURLWithPath: "\(chosenURL.deletingPathExtension().path).\(chosenExt)")
                 }
                 Task { @MainActor in
                     isBackstagePresented = false
@@ -4478,21 +4487,33 @@ private struct VexioMarkupStudioSheet: View {
     let onClose: () -> Void
     @Environment(\.undoManager) private var undoManager
 
-    @State private var selectedFormat: String = "mermaid"
+    @State private var selectedFormat: String = "drawio"
     @State private var markupText: String = """
-    flowchart TD
-        subgraph Ingress ["API Gateway"]
-            A(["Client Request"]) --> B{"Authenticated?"}
-        end
-        B -->|Yes| C[["Order Service"]]
-        B -.->|No| D(["401 Unauthorized"])
-        C --> E[("Orders PostgreSQL")]
+    <mxfile host="app.diagrams.net">
+      <diagram id="page-1" name="Page-1">
+        <mxGraphModel dx="1000" dy="800" grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1100" pageHeight="850">
+          <root>
+            <mxCell id="0"/>
+            <mxCell id="1" parent="0"/>
+            <mxCell id="n1" value="&lt;b&gt;API Gateway&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+              <mxGeometry x="120" y="140" width="160" height="70" as="geometry"/>
+            </mxCell>
+            <mxCell id="n2" value="Orders Database" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+              <mxGeometry x="420" y="135" width="140" height="80" as="geometry"/>
+            </mxCell>
+            <mxCell id="e1" value="TLS 1.3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="n1" target="n2">
+              <mxGeometry relative="1" as="geometry"/>
+            </mxCell>
+          </root>
+        </mxGraphModel>
+      </diagram>
+    </mxfile>
     """
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Diagram-as-Code Studio — Mermaid · PlantUML · Graphviz DOT")
+                Text("Edit Diagram XML & Markup — draw.io (.drawio / .xml) · Mermaid · PlantUML · DOT")
                     .font(.system(size: 14, weight: .semibold))
                 Spacer()
                 Button("Close", action: onClose)
@@ -4500,6 +4521,7 @@ private struct VexioMarkupStudioSheet: View {
 
             HStack(spacing: 10) {
                 Picker("Format", selection: $selectedFormat) {
+                    Text("draw.io XML (.drawio / .xml)").tag("drawio")
                     Text("Mermaid (.mmd)").tag("mermaid")
                     Text("PlantUML (.puml)").tag("plantuml")
                     Text("Graphviz DOT (.dot)").tag("dot")
@@ -4512,7 +4534,7 @@ private struct VexioMarkupStudioSheet: View {
                     }
                 }
 
-                Button("← Read Active Page") {
+                Button("← Read Active Diagram") {
                     let exported = session.exportDiagramMarkup(formatSlug: selectedFormat)
                     if !exported.isEmpty {
                         markupText = exported
@@ -4522,13 +4544,44 @@ private struct VexioMarkupStudioSheet: View {
 
             TextEditor(text: $markupText)
                 .font(.system(size: 12, design: .monospaced))
-                .frame(minHeight: 240)
+                .frame(minHeight: 260)
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.primary.opacity(0.14), lineWidth: 1))
 
-            HStack {
+            HStack(spacing: 8) {
+                Button("Import .drawio / .xml File…") {
+                    let openPanel = NSOpenPanel()
+                    openPanel.allowsMultipleSelection = false
+                    openPanel.canChooseDirectories = false
+                    openPanel.allowedContentTypes = [.drawioDiagram, .xml, .svg, .png, .plainText, .data]
+                    if openPanel.runModal() == .OK, let url = openPanel.url,
+                       let data = try? Data(contentsOf: url),
+                       let text = String(data: data, encoding: .utf8) {
+                        let ext = url.pathExtension.lowercased()
+                        if ext == "puml" || ext == "plantuml" {
+                            selectedFormat = "plantuml"
+                        } else if ext == "dot" || ext == "gv" {
+                            selectedFormat = "dot"
+                        } else if ext == "mmd" || ext == "mermaid" {
+                            selectedFormat = "mermaid"
+                        } else {
+                            selectedFormat = "drawio"
+                        }
+                        markupText = text
+                    }
+                }
+
+                Button("Save .drawio / .xml…") {
+                    let savePanel = NSSavePanel()
+                    let ext = selectedFormat == "drawio" ? "drawio" : (selectedFormat == "plantuml" ? "puml" : (selectedFormat == "dot" ? "dot" : "mmd"))
+                    savePanel.nameFieldStringValue = "\(session.documentTitle).\(ext)"
+                    if savePanel.runModal() == .OK, let url = savePanel.url {
+                        try? markupText.data(using: .utf8)?.write(to: url, options: .atomic)
+                    }
+                }
+
                 Spacer()
                 Button("Cancel", action: onClose)
-                Button("Build Visio Shapes on Page") {
+                Button("Import & Build Diagram") {
                     session.importDiagramMarkup(markup: markupText, formatSlug: selectedFormat, undoManager: undoManager)
                     onClose()
                 }
@@ -4536,7 +4589,7 @@ private struct VexioMarkupStudioSheet: View {
             }
         }
         .padding(18)
-        .frame(width: 620, height: 420)
+        .frame(width: 720, height: 470)
         .onAppear {
             if session.activePageShapeCount > 0 {
                 let exported = session.exportDiagramMarkup(formatSlug: selectedFormat)

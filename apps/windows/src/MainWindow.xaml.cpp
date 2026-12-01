@@ -84,6 +84,8 @@ namespace {
     if (ext == "vstx" || ext == "vstm") return L"OpenXML Template Package";
     if (ext == "vsd")  return L"Legacy OLE2 Binary VSD";
     if (ext == "vdx")  return L"DatadiagramML XML VDX";
+    if (ext == "drawio" || ext == "dio") return L"draw.io / mxGraph Diagram";
+    if (ext == "xml")  return L"draw.io / Visio XML Diagram";
     if (ext == "emf" || ext == "wmf") return L"Windows Vector Metafile";
     if (ext == "ldif") return L"LDAP / Entra Directory Org Chart";
     if (ext == "dwg")  return L"Offline Native CAD DWG";
@@ -3830,6 +3832,16 @@ void MainWindow::OnExportDwgClick(IInspectable const&, RoutedEventArgs const&) {
     SaveDocumentAsync(true, "dwg");
 }
 
+void MainWindow::OnExportDrawioClick(IInspectable const&, RoutedEventArgs const&) {
+    CloseBackstageOverlay();
+    SaveDocumentAsync(true, "drawio");
+}
+
+void MainWindow::OnExportDrawioXmlClick(IInspectable const&, RoutedEventArgs const&) {
+    CloseBackstageOverlay();
+    SaveDocumentAsync(true, "xml");
+}
+
 void MainWindow::OnTiledPrintClick(IInspectable const&, RoutedEventArgs const&) {
     CloseBackstageOverlay();
     ShowTiledPrintDialogAsync();
@@ -3916,7 +3928,8 @@ fire_and_forget MainWindow::PromptOpenFilePickerAsync() {
 
     for (wchar_t const* ext : {
         L".vsdx", L".vsdm", L".vssx", L".vssm", L".vstx", L".vstm",
-        L".vsd", L".vdx", L".emf", L".wmf", L".ldif", L".dwg", L".dxf"
+        L".vsd", L".vdx", L".drawio", L".dio", L".xml", L".svg", L".png",
+        L".emf", L".wmf", L".ldif", L".dwg", L".dxf"
     }) {
         picker.FileTypeFilter().Append(ext);
     }
@@ -3978,11 +3991,19 @@ IAsyncOperation<bool> MainWindow::SaveDocumentCoreAsync(bool forceSaveAs, std::s
         } else if (forcedExtensionUtf8 == "flow.json") {
             picker.FileTypeChoices().Insert(L"Power Automate Workflow JSON (.flow.json)", single_threaded_vector<hstring>({L".json"}));
             picker.SuggestedFileName(hstring{stemName + L".flow"});
+        } else if (forcedExtensionUtf8 == "drawio") {
+            picker.FileTypeChoices().Insert(L"draw.io Diagram (.drawio)", single_threaded_vector<hstring>({L".drawio"}));
+            picker.SuggestedFileName(hstring{stemName});
+        } else if (forcedExtensionUtf8 == "xml") {
+            picker.FileTypeChoices().Insert(L"draw.io Uncompressed XML (.xml)", single_threaded_vector<hstring>({L".xml"}));
+            picker.SuggestedFileName(hstring{stemName});
         } else if (forcedExtensionUtf8 == "pbi.json") {
             picker.FileTypeChoices().Insert(L"Power BI Visio Visual JSON (.pbi.json)", single_threaded_vector<hstring>({L".json"}));
             picker.SuggestedFileName(hstring{stemName + L".pbi"});
         } else {
             picker.FileTypeChoices().Insert(L"Visio Drawing (.vsdx)", single_threaded_vector<hstring>({L".vsdx"}));
+            picker.FileTypeChoices().Insert(L"draw.io Diagram (.drawio)", single_threaded_vector<hstring>({L".drawio"}));
+            picker.FileTypeChoices().Insert(L"draw.io Uncompressed XML (.xml)", single_threaded_vector<hstring>({L".xml"}));
             picker.FileTypeChoices().Insert(L"Visio Macro-Enabled Drawing (.vsdm)", single_threaded_vector<hstring>({L".vsdm"}));
             picker.FileTypeChoices().Insert(L"Visio Stencil (.vssx)", single_threaded_vector<hstring>({L".vssx"}));
             picker.FileTypeChoices().Insert(L"Visio Template (.vstx)", single_threaded_vector<hstring>({L".vstx"}));
@@ -5744,7 +5765,7 @@ fire_and_forget MainWindow::ShowOfficialStencilCatalogDialogAsync() {
     }
 
     Windows::Web::Http::HttpClient client{};
-    client.DefaultRequestHeaders().UserAgent().TryParseAdd(L"Vexio-Windows/0.9.5-beta");
+    client.DefaultRequestHeaders().UserAgent().TryParseAdd(L"Vexio-Windows/0.9.6-beta");
     uint32_t installedCount = 0;
 
     for (auto const& target : targets) {
@@ -5816,7 +5837,7 @@ fire_and_forget MainWindow::ImportVisioStencilPickerAsync() {
     }
     picker.ViewMode(PickerViewMode::List);
     picker.SuggestedStartLocation(PickerLocationId::DocumentsLibrary);
-    for (wchar_t const* ext : {L".vssx", L".vss", L".vssm", L".zip", L".svg", L".png", L".vsdx", L".vstx", L".vsd", L".vdx"}) {
+    for (wchar_t const* ext : {L".vssx", L".vss", L".vssm", L".drawio", L".dio", L".xml", L".zip", L".svg", L".png", L".vsdx", L".vstx", L".vsd", L".vdx"}) {
         picker.FileTypeFilter().Append(ext);
     }
 
@@ -6006,7 +6027,7 @@ void MainWindow::OnCheckUpdatesClick(IInspectable const&, RoutedEventArgs const&
 }
 
 fire_and_forget MainWindow::CheckForUpdatesAsync(bool userInitiated) {
-    constexpr std::wstring_view kCurrentVersion = L"0.9.5-beta";
+    constexpr std::wstring_view kCurrentVersion = L"0.9.6-beta";
     const auto weakSelf = get_weak();
 
     if (userInitiated) {
@@ -6020,7 +6041,7 @@ fire_and_forget MainWindow::CheckForUpdatesAsync(bool userInitiated) {
 
     try {
         Windows::Web::Http::HttpClient client{};
-        client.DefaultRequestHeaders().UserAgent().TryParseAdd(L"Vexio-Windows/0.9.5-beta");
+        client.DefaultRequestHeaders().UserAgent().TryParseAdd(L"Vexio-Windows/0.9.6-beta");
         client.DefaultRequestHeaders().Accept().TryParseAdd(L"application/vnd.github+json");
 
         const Uri apiUri{L"https://api.github.com/repos/petrosvassiliou/vexio/releases"};
@@ -6029,7 +6050,7 @@ fire_and_forget MainWindow::CheckForUpdatesAsync(bool userInitiated) {
         Windows::Data::Json::JsonArray releasesArr{nullptr};
         if (Windows::Data::Json::JsonArray::TryParse(body, releasesArr) && releasesArr.Size() > 0) {
             const auto relObj = releasesArr.GetObjectAt(0);
-            latestTag = relObj.GetNamedString(L"tag_name", L"v0.9.5-beta").c_str();
+            latestTag = relObj.GetNamedString(L"tag_name", L"v0.9.6-beta").c_str();
             releaseUrl = relObj.GetNamedString(L"html_url", releaseUrl).c_str();
             if (relObj.HasKey(L"assets")) {
                 const auto assets = relObj.GetNamedArray(L"assets");
@@ -6091,7 +6112,7 @@ fire_and_forget MainWindow::CheckForUpdatesAsync(bool userInitiated) {
         }
     } else {
         self->BackstageUpdateStatusText().Text(hstring{
-            std::format(L"Vexio is up to date ({}).", latestTag.empty() ? L"v0.9.5-beta" : latestTag)
+            std::format(L"Vexio is up to date ({}).", latestTag.empty() ? L"v0.9.6-beta" : latestTag)
         });
         if (userInitiated) {
             ContentDialog dlg{};
@@ -6099,7 +6120,7 @@ fire_and_forget MainWindow::CheckForUpdatesAsync(bool userInitiated) {
             dlg.Title(box_value(L"Vexio is Up to Date"));
             dlg.Content(box_value(hstring{std::format(
                 L"You are running the latest version of Vexio Professional ({}).",
-                latestTag.empty() ? L"v0.9.5-beta" : latestTag)}));
+                latestTag.empty() ? L"v0.9.6-beta" : latestTag)}));
             dlg.PrimaryButtonText(L"View Release Notes");
             dlg.CloseButtonText(L"OK");
             dlg.DefaultButton(ContentDialogButton::Close);
@@ -6146,8 +6167,9 @@ winrt::fire_and_forget MainWindow::ShowMarkupStudioDialogAsync() {
     panel.Spacing(8.0);
 
     ComboBox fmtCombo{};
-    fmtCombo.Header(box_value(L"Diagram-as-Code Format"));
+    fmtCombo.Header(box_value(L"Diagram XML & Markup Format"));
     fmtCombo.HorizontalAlignment(HorizontalAlignment::Stretch);
+    fmtCombo.Items().Append(box_value(L"draw.io XML (.drawio / .xml)"));
     fmtCombo.Items().Append(box_value(L"Mermaid (.mmd)"));
     fmtCombo.Items().Append(box_value(L"PlantUML (.puml)"));
     fmtCombo.Items().Append(box_value(L"Graphviz DOT (.dot)"));
@@ -6156,19 +6178,19 @@ winrt::fire_and_forget MainWindow::ShowMarkupStudioDialogAsync() {
     TextBox editor{};
     editor.AcceptsReturn(true);
     editor.TextWrapping(TextWrapping::Wrap);
-    editor.Height(240.0);
-    editor.MinWidth(480.0);
-    if (const auto exported = m_doc.ExportMarkup(m_activePageId, "mermaid"); exported.ok() && !exported.value->empty()) {
+    editor.Height(260.0);
+    editor.MinWidth(540.0);
+    if (const auto exported = m_doc.ExportMarkup(m_activePageId, "drawio"); exported.ok() && !exported.value->empty()) {
         editor.Text(*exported.value);
     } else {
-        editor.Text(L"flowchart TD\n    A([\"Start\"]) --> B{\"Approved?\"}\n    B -->|Yes| C[(\"Database\")]\n    B -.->|No| D[\"Review\"]");
+        editor.Text(L"<mxfile host=\"app.diagrams.net\">\n  <diagram id=\"page-1\" name=\"Page-1\">\n    <mxGraphModel pageWidth=\"1100\" pageHeight=\"850\">\n      <root>\n        <mxCell id=\"0\"/>\n        <mxCell id=\"1\" parent=\"0\"/>\n        <mxCell id=\"n1\" value=\"API Gateway\" style=\"rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;\" vertex=\"1\" parent=\"1\">\n          <mxGeometry x=\"120\" y=\"140\" width=\"160\" height=\"70\" as=\"geometry\"/>\n        </mxCell>\n      </root>\n    </mxGraphModel>\n  </diagram>\n</mxfile>");
     }
 
     Button readBtn{};
-    readBtn.Content(box_value(L"← Read Markup from Active Canvas Page"));
+    readBtn.Content(box_value(L"← Read XML / Markup from Active Diagram"));
     readBtn.Click([this, fmtCombo, editor](IInspectable const&, RoutedEventArgs const&) {
         const int32_t ix = fmtCombo.SelectedIndex();
-        const char* slug = (ix == 1) ? "plantuml" : (ix == 2) ? "dot" : "mermaid";
+        const char* slug = (ix == 0) ? "drawio" : (ix == 1) ? "mermaid" : (ix == 2) ? "plantuml" : "dot";
         if (const auto exp = m_doc.ExportMarkup(m_activePageId, slug); exp.ok()) {
             editor.Text(*exp.value);
         }
@@ -6180,9 +6202,9 @@ winrt::fire_and_forget MainWindow::ShowMarkupStudioDialogAsync() {
 
     ContentDialog dlg{};
     dlg.XamlRoot(RootWorkstationGrid().XamlRoot());
-    dlg.Title(box_value(L"Mermaid / PlantUML / Graphviz DOT Studio"));
+    dlg.Title(box_value(L"Edit Diagram XML & Markup — draw.io · Mermaid · PlantUML · DOT"));
     dlg.Content(panel);
-    dlg.PrimaryButtonText(L"Build Visio Shapes on Page");
+    dlg.PrimaryButtonText(L"Import & Build Diagram");
     dlg.CloseButtonText(L"Close");
     dlg.DefaultButton(ContentDialogButton::Primary);
 
@@ -6191,7 +6213,7 @@ winrt::fire_and_forget MainWindow::ShowMarkupStudioDialogAsync() {
     if (!self || result != ContentDialogResult::Primary) co_return;
 
     const int32_t ix = fmtCombo.SelectedIndex();
-    const char* slug = (ix == 1) ? "plantuml" : (ix == 2) ? "dot" : "mermaid";
+    const char* slug = (ix == 0) ? "drawio" : (ix == 1) ? "mermaid" : (ix == 2) ? "plantuml" : "dot";
     const std::string code = vexio::win::ToUtf8(editor.Text());
     const auto imp = self->m_doc.ImportMarkup(self->m_activePageId, code, slug);
     if (imp.ok()) {
@@ -6558,7 +6580,7 @@ winrt::fire_and_forget MainWindow::ShowDomainWizardsDialogAsync() {
         {"org_chart", L"Organization Chart Hierarchy", L"1,,Alex Rivera,Chief Executive Officer,Executive\n2,1,Priya Patel,VP Engineering,Engineering\n3,1,Marcus Chen,VP Product,Product\n4,2, Elena Rostova,Principal Systems Architect,Core"},
         {"rack_42u", L"42U Data Center Rack Elevation", L"41,2,Core Spine Switch,Switch,320,12\n37,4,GPU Compute Node A,Compute,1400,48\n33,4,NVMe Storage Array,Storage,850,38\n1,2,Dual Redundant UPS,UPS,1800,62"},
         {"arch_room", L"Architectural Room Space (Live Area SqFt)", L"Conference Suite A,2.0,3.0,5.0,3.5"},
-        {"calendar", L"Monthly Calendar Grid (Gregorian + Events)", L"2026-11,monday\n2026-11-03|Architecture Freeze\n2026-11-12|Security Audit\n2026-11-27|v0.9.5-beta Release"},
+        {"calendar", L"Monthly Calendar Grid (Gregorian + Events)", L"2026-11,monday\n2026-11-03|Architecture Freeze\n2026-11-12|Security Audit\n2026-11-27|v0.9.6-beta Release"},
         {"pivot_diagram", L"PivotDiagram Multi-Level Rollup (SUM/AVG/Share%)", L"GROUP=Region>Service;METRIC=Cost;AGG=SUM\nRegion,Service,Cost\nEMEA,Compute,42000\nEMEA,Storage,18000\nAmericas,Compute,64000\nAmericas,AI_GPU,51000\nAPAC,Compute,29000"},
         {"mind_map", L"Brainstorming / Mind Map (Hierarchical)", L"# Vexio 1.0 Launch\n## Core Engine\n### Associative Dimensions\n### Wall Auto-Healing\n## Native Apps\n### Windows WinUI 3\n### macOS Liquid Glass\n### Android Vulkan\n### ChromeOS Offline PWA"},
         {"mind_map_radial", L"Brainstorming / Mind Map (Radial Starburst)", L"# Product Strategy\n## Enterprise CAD\n### DWG R2024\n### Scale Locking\n## Process Intelligence\n### Lean VSM\n### Fault Tree MOCUS"},

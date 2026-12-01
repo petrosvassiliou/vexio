@@ -840,7 +840,7 @@ class VexioChromeOsApp {
       return true;
     }
   })();
-  private updateStatusText = 'Vexio v0.9.5-beta • Automatic updates enabled';
+  private updateStatusText = 'Vexio v0.9.6-beta • Automatic updates enabled';
   private sampledFormatJson = '';
   private fieldPresetDraft = 'width';
   private fieldFormatDraft = '0.00 in';
@@ -900,7 +900,7 @@ class VexioChromeOsApp {
     gantt: `ID,Task Name,StartDay,DurationDays,PercentComplete,DependsOn\n1,Architecture Spec,0,4,100,\n2,Rust ShapeSheet & CAD Core,4,7,100,1\n3,Multi-OS Native Viewport,10,6,85,2\n4,Enterprise QA & GA Ship,16,4,50,3`,
     timeline: `# Title: Product Release Roadmap | Horizon: 100\n10,Core Engine Lock,true\n35,CAD & Legacy VSD Parity,false\n65,Multi-OS Public Beta,true\n95,Enterprise v1.0 GA,true`,
     pert: `ID,Task Name,DurationDays,Predecessors\nA,System Architecture,3,\nB,Rust Core & DAG,6,A\nC,Stencil Library,3,A\nD,Multi-OS Shells,5,B;C\nE,Release Signoff,2,D`,
-    calendar: `# Month: 2026-11 | Start: Monday\n2026-11-04|Architecture Review\n2026-11-12|CAD & AEC Freeze\n2026-11-20|Security Audit\n2026-11-27|v0.9.5-beta Release`,
+    calendar: `# Month: 2026-11 | Start: Monday\n2026-11-04|Architecture Review\n2026-11-12|CAD & AEC Freeze\n2026-11-20|Security Audit\n2026-11-27|v0.9.6-beta Release`,
     pivot_diagram: `Region,ProductLine,Revenue\nEMEA,Enterprise Cloud,420\nEMEA,Desktop Suite,260\nAmericas,Enterprise Cloud,610\nAmericas,Desktop Suite,340\nAPAC,Enterprise Cloud,310`,
     mind_map: `# Vexio 1.0 Strategy\n## Native Core\n### ShapeSheet DAG\n### OpenXML & Legacy VSD\n## AEC & CAD\n### Auto-Healing Walls\n### Associative Dimensions\n## Plan 2 Analytics\n### Lean VSM\n### Fault Tree MOCUS`,
     mind_map_radial: `# Product Architecture\n## Desktop Native\n### Windows DX12\n### macOS Metal\n## Mobile & Web\n### Googlebook Vulkan\n### ChromeOS Offline PWA`,
@@ -926,14 +926,26 @@ class VexioChromeOsApp {
   private orgCsvDraft = DEFAULT_ORG_CSV;
   private dataVizDraft = DEFAULT_DATAVIZ_CSV;
   private cloudJsonDraft = DEFAULT_CLOUD_JSON;
-  private markupFormat: 'mermaid' | 'plantuml' | 'dot' = 'mermaid';
-  private markupDraft = `flowchart TD
-    subgraph Ingress ["API Gateway & Auth"]
-        A(["Client Request"]) --> B{"JWT Valid?"}
-    end
-    B -->|Yes| C[["Order Service"]]
-    B -.->|No| D(["401 Unauthorized"])
-    C --> E[("Orders PostgreSQL")]`;
+  private markupFormat: 'drawio' | 'mermaid' | 'plantuml' | 'dot' = 'drawio';
+  private markupDraft = `<mxfile host="app.diagrams.net">
+  <diagram id="page-1" name="Page-1">
+    <mxGraphModel dx="1000" dy="800" grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1100" pageHeight="850">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="n1" value="&lt;b&gt;API Gateway&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="120" y="140" width="160" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="n2" value="Orders Database" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="420" y="135" width="140" height="80" as="geometry"/>
+        </mxCell>
+        <mxCell id="e1" value="TLS 1.3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;" edge="1" parent="1" source="n1" target="n2">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>`;
   private isPresentationModeActive = false;
   private activeSlideIndex = 0;
   private slideTitleDraft = '';
@@ -1417,7 +1429,7 @@ class VexioChromeOsApp {
       return;
     }
 
-    const currentVersion = '0.9.5-beta';
+    const currentVersion = '0.9.6-beta';
     try {
       const resp = await fetch('https://api.github.com/repos/petrosvassiliou/vexio/releases', {
         headers: { Accept: 'application/vnd.github+json' },
@@ -2024,6 +2036,32 @@ class VexioChromeOsApp {
   }
 
   private async pasteClipboardAt(targetPageIn?: [number, number]): Promise<void> {
+    if (navigator.clipboard?.readText) {
+      try {
+        const clipTxt = (await navigator.clipboard.readText()).trim();
+        if (
+          clipTxt.includes('<mxfile') ||
+          clipTxt.includes('<mxGraphModel') ||
+          clipTxt.includes('<mxCell') ||
+          /^%3[Cc]mx(file|GraphModel)/i.test(clipTxt)
+        ) {
+          const res = await this.callEngine('importMarkup', {
+            markup: clipTxt,
+            formatSlug: 'drawio',
+          });
+          this.snapshot = res.snapshot;
+          this.persistMutationSideEffects(res.wal);
+          this.showToast(
+            `Pasted draw.io XML (${res.stats?.nodes_created ?? 0} nodes, ${res.stats?.connectors_created ?? 0} connectors)`,
+            'info'
+          );
+          this.render();
+          return;
+        }
+      } catch {
+        // Clipboard read permission optional; continue to internal shape clipboard
+      }
+    }
     const liveIds = this.clipboardShapeIds.filter((id) =>
       this.snapshot?.shapes.some((s) => s.id === id)
     );
@@ -2530,7 +2568,12 @@ class VexioChromeOsApp {
     this.openHeaderMenu = null;
     const opened = await openLocalDiagramFile();
     if (!opened) return;
-    if (['vssx', 'vssm', 'vss', 'vst', 'zip', 'svg'].includes(opened.ext)) {
+    const peekUtf8 = new TextDecoder().decode(opened.bytes.slice(0, 2048));
+    const isMxLibrary = peekUtf8.includes('<mxlibrary');
+    const isDrawioSvg =
+      opened.ext === 'drawio.svg' ||
+      (opened.ext === 'svg' && (peekUtf8.includes('<mxfile') || peekUtf8.includes('&lt;mxfile') || peekUtf8.includes('mxGraphModel')));
+    if ((['vssx', 'vssm', 'vss', 'vst', 'zip'].includes(opened.ext) || isMxLibrary || (opened.ext === 'svg' && !isDrawioSvg))) {
       const opfsCopy = new Uint8Array(opened.bytes);
       this.cachedOpfsStencilNames.add(opened.name);
       this.callOpfs('cacheStencil', { name: opened.name, vssxBytes: opfsCopy }, [opfsCopy.buffer]).catch(() => {});
@@ -2570,16 +2613,27 @@ class VexioChromeOsApp {
     const { bytes, wal } = await this.callEngine('saveFormat', { ext });
     this.persistMutationSideEffects(wal);
     const isCurrentVsdx = /\.vsd[xm]$/i.test(this.currentFileName);
-    const baseStem = this.currentFileName.replace(/\.[^.]+$/, '');
-    const targetName = ext === 'vsdx' ? (isCurrentVsdx ? this.currentFileName : `${baseStem}.vsdx`) : `${baseStem}.${ext}`;
-    const reusableHandle = ext === 'vsdx' && isCurrentVsdx ? this.activeFileHandle : null;
+    const isCurrentDrawio = /\.(drawio|dio)$/i.test(this.currentFileName);
+    const baseStem = this.currentFileName
+      .replace(/\.drawio\.(svg|png|xml)$/i, '')
+      .replace(/\.[^.]+$/, '');
+    const targetName =
+      ext === 'vsdx' && isCurrentVsdx
+        ? this.currentFileName
+        : ext === 'drawio' && isCurrentDrawio
+          ? this.currentFileName
+          : `${baseStem}.${ext}`;
+    const reusableHandle =
+      (ext === 'vsdx' && isCurrentVsdx) || (ext === 'drawio' && isCurrentDrawio)
+        ? this.activeFileHandle
+        : null;
     const handle = await saveLocalDiagramInPlace(reusableHandle, targetName, bytes);
     const savedOk = Boolean(handle) || !('showSaveFilePicker' in window);
-    if (ext === 'vsdx' && handle) {
+    if ((ext === 'vsdx' || ext === 'drawio') && handle) {
       this.activeFileHandle = handle;
       this.currentFileName = handle.name || targetName;
     }
-    if (ext === 'vsdx' && savedOk) {
+    if ((ext === 'vsdx' || ext === 'drawio') && savedOk) {
       this.markCurrentStateAsClean();
       this.render();
     }
@@ -3469,7 +3523,7 @@ class VexioChromeOsApp {
           <button class="m3-btn ${this.activeTool === 'connection_point' ? 'active' : ''}" id="btn-dev-conn-pts">${t.connPointsBtn}</button>
           <button class="m3-btn tonal" id="btn-open-smart-actions-modal" ${this.primarySelectedId ? '' : 'disabled'}>Smart Actions…</button>
           <div class="ribbon-divider"></div>
-          <button class="m3-btn active" id="btn-open-markup-modal">Mermaid / PlantUML / DOT…</button>
+          <button class="m3-btn active" id="btn-open-markup-modal">draw.io XML / Mermaid / PlantUML…</button>
           <button class="m3-btn tonal" id="btn-open-vba-modal">VBA Macros…</button>
           <button class="m3-btn tonal" id="btn-open-sql-modal">SQL ⇄ ERD…</button>
         `;
@@ -3931,6 +3985,11 @@ class VexioChromeOsApp {
             ${
               this.openHeaderMenu === 'export'
                 ? `<div class="top-menu-dropdown" style="right:0;left:auto" role="menu">
+                    <button class="ctx-item" data-top-cmd="exp-drawio"><span>draw.io Diagram (.drawio)</span></button>
+                    <button class="ctx-item" data-top-cmd="exp-drawio-xml"><span>draw.io Uncompressed XML (.xml)</span></button>
+                    <button class="ctx-item" data-top-cmd="exp-drawio-svg"><span>draw.io Editable SVG (.drawio.svg)</span></button>
+                    <button class="ctx-item" data-top-cmd="exp-drawio-png"><span>draw.io Editable PNG (.drawio.png)</span></button>
+                    <div class="ctx-sep"></div>
                     <button class="ctx-item" data-top-cmd="exp-pdf"><span>PDF/A Vector (.pdf)</span></button>
                     <button class="ctx-item" data-top-cmd="exp-svg"><span>SVG Vector (.svg)</span></button>
                     <button class="ctx-item" data-top-cmd="exp-png"><span>High-DPI PNG (.png)</span></button>
@@ -3980,10 +4039,12 @@ class VexioChromeOsApp {
                     <button class="ctx-item" data-top-cmd="backstage"><span>${t.startHub}</span></button>
                     <div class="ctx-sep"></div>
                     <button class="ctx-item" data-top-cmd="open-disk"><span class="ctx-item-lead">${UI_ICONS.open}<span>${t.openLocalFile}</span></span><span class="ctx-kbd">Ctrl+O</span></button>
+                    <button class="ctx-item" data-top-cmd="open-drawio-xml"><span>Import / Edit draw.io XML…</span></button>
                     <button class="ctx-item" data-top-cmd="import-stencil"><span>${t.importVisioStencil}</span></button>
                     <div class="ctx-sep"></div>
                     <button class="ctx-item" data-top-cmd="save-vsdx"><span class="ctx-item-lead">${UI_ICONS.save}<span>${t.saveFile}</span></span><span class="ctx-kbd">Ctrl+S</span></button>
                     <button class="ctx-item" data-top-cmd="save-as-vsdx"><span>${t.saveAs}</span><span class="ctx-kbd">Ctrl+Shift+S</span></button>
+                    <button class="ctx-item" data-top-cmd="exp-drawio"><span>Save as draw.io (.drawio)…</span></button>
                     <button class="ctx-item" data-top-cmd="exp-pdf"><span class="ctx-item-lead">${UI_ICONS.exportDoc}<span>Export PDF/A (.pdf)…</span></span></button>
                     <div class="ctx-sep"></div>
                     <button class="ctx-item" data-top-cmd="page-setup"><span>${t.pageSetup}</span></button>
@@ -4073,7 +4134,7 @@ class VexioChromeOsApp {
                   : ''
               }
             </div>
-            <input type="file" id="vssx-file-input" accept=".vssx,.vssm,.vss,.vsdx,.vstx,.vstm,.vsd,.vst,.vdx,.zip,.svg,.png" style="display:none" />
+            <input type="file" id="vssx-file-input" accept=".vssx,.vssm,.vss,.vsdx,.vstx,.vstm,.vsd,.vst,.vdx,.drawio,.dio,.xml,.zip,.svg,.png" style="display:none" />
 
             <div class="search-box-wrap">
               ${UI_ICONS.search}
@@ -5084,7 +5145,7 @@ class VexioChromeOsApp {
             </div>
             <div class="list-row-card" style="flex-direction:column;align-items:flex-start;gap:6px">
               <strong>${this.updateStatusText}</strong>
-              <span style="font-size:11.5px;color:var(--m3-text-muted)">Installed build: Vexio v0.9.5-beta • Offline-First Workbox PWA + GitHub Releases channel</span>
+              <span style="font-size:11.5px;color:var(--m3-text-muted)">Installed build: Vexio v0.9.6-beta • Offline-First Workbox PWA + GitHub Releases channel</span>
             </div>
             <label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer">
               <input type="checkbox" id="chk-auto-updates" ${this.autoCheckUpdates ? 'checked' : ''} />
@@ -5160,6 +5221,7 @@ class VexioChromeOsApp {
             <div class="pane-header">${bsCreateHdr[lc]}</div>
             <div style="display:flex;gap:10px;flex-wrap:wrap">
               <button class="m3-btn active" id="btn-backstage-open">${t.openLocalFile}</button>
+              <button class="m3-btn tonal" id="btn-backstage-drawio-xml">Import / Edit draw.io XML…</button>
               <button class="m3-btn tonal" data-blank-preset="a4_l">${t.newBlankA4}</button>
             </div>
 
@@ -5361,25 +5423,26 @@ class VexioChromeOsApp {
         <div class="modal-backdrop">
           <div class="modal-card wide">
             <div style="display:flex;justify-content:space-between;align-items:center">
-              <strong>Diagram-as-Code Studio — Mermaid (.mmd) · PlantUML (.puml) · Graphviz DOT (.dot)</strong>
+              <strong>Edit Diagram XML &amp; Markup — draw.io (.drawio / .xml) · Mermaid (.mmd) · PlantUML (.puml) · DOT (.dot)</strong>
               <button class="m3-btn" id="btn-close-modal">Close</button>
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
               <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button class="m3-btn ${this.markupFormat === 'drawio' ? 'active' : 'tonal'}" data-markup-fmt="drawio">draw.io XML (.drawio / .xml)</button>
                 <button class="m3-btn ${this.markupFormat === 'mermaid' ? 'active' : 'tonal'}" data-markup-fmt="mermaid">Mermaid (.mmd)</button>
                 <button class="m3-btn ${this.markupFormat === 'plantuml' ? 'active' : 'tonal'}" data-markup-fmt="plantuml">PlantUML (.puml)</button>
                 <button class="m3-btn ${this.markupFormat === 'dot' ? 'active' : 'tonal'}" data-markup-fmt="dot">Graphviz DOT (.dot)</button>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap">
-                <button class="m3-btn" id="btn-markup-from-canvas" title="Generate clean Diagram-as-Code from the active Visio page">← Read from Active Page</button>
-                <button class="m3-btn" id="btn-markup-open-file">Open File...</button>
-                <button class="m3-btn" id="btn-markup-save-file">Save Code...</button>
+                <button class="m3-btn" id="btn-markup-from-canvas" title="Generate clean draw.io XML or Diagram-as-Code from the active diagram">← Read Active Diagram</button>
+                <button class="m3-btn" id="btn-markup-open-file">Import .drawio / .xml...</button>
+                <button class="m3-btn" id="btn-markup-save-file">Save .drawio / .xml...</button>
               </div>
             </div>
-            <textarea class="studio-textarea" id="markup-studio-editor" style="min-height:240px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">${this.markupDraft.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</textarea>
+            <textarea class="studio-textarea" id="markup-studio-editor" style="min-height:260px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">${this.markupDraft.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</textarea>
             ${this.modalOutputMessage ? `<div style="color:var(--m3-secondary);font-size:12px">${this.modalOutputMessage}</div>` : ''}
             <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
-              <button class="m3-btn active" id="btn-markup-apply-canvas">Build Visio Shapes &amp; Containers on Page →</button>
+              <button class="m3-btn active" id="btn-markup-apply-canvas">Import &amp; Build Diagram →</button>
             </div>
           </div>
         </div>
@@ -6146,14 +6209,26 @@ class VexioChromeOsApp {
           case 'open-disk':
             this.confirmOrRunWithUnsavedCheck(() => this.handleOpenDisk());
             break;
+          case 'open-drawio-xml':
+            this.markupFormat = 'drawio';
+            if ((this.snapshot?.shapes.length ?? 0) > 0) {
+              const exp = await this.callEngine('exportMarkup', { formatSlug: 'drawio' });
+              if (exp.markup) this.markupDraft = exp.markup;
+            }
+            this.activeModal = 'markup';
+            this.modalOutputMessage = '';
+            this.render();
+            break;
           case 'import-stencil':
             this.render();
             (document.getElementById('vssx-file-input') as HTMLInputElement | null)?.click();
             break;
-          case 'save-vsdx':
+          case 'save-vsdx': {
             this.render();
-            await this.handleSaveInPlace('vsdx');
+            const curSaveExt = /\.(drawio|dio)$/i.test(this.currentFileName) ? 'drawio' : 'vsdx';
+            await this.handleSaveInPlace(curSaveExt);
             break;
+          }
           case 'save-as-vsdx':
             this.render();
             await this.handleSaveAs('vsdx');
@@ -6212,6 +6287,22 @@ class VexioChromeOsApp {
             this.isRenamingDocTitle = true;
             this.renameDocDraft = this.currentFileName;
             this.render();
+            break;
+          case 'exp-drawio':
+            this.render();
+            await this.handleSaveInPlace('drawio');
+            break;
+          case 'exp-drawio-xml':
+            this.render();
+            await this.handleSaveInPlace('xml');
+            break;
+          case 'exp-drawio-svg':
+            this.render();
+            await this.handleSaveInPlace('drawio.svg');
+            break;
+          case 'exp-drawio-png':
+            this.render();
+            await this.handleSaveInPlace('drawio.png');
             break;
           case 'exp-pdf':
             this.render();
@@ -7625,9 +7716,24 @@ class VexioChromeOsApp {
       this.render();
     });
 
+    document.getElementById('btn-backstage-drawio-xml')?.addEventListener('click', async () => {
+      this.markupFormat = 'drawio';
+      if ((this.snapshot?.shapes.length ?? 0) > 0) {
+        const exp = await this.callEngine('exportMarkup', { formatSlug: 'drawio' });
+        if (exp.markup) this.markupDraft = exp.markup;
+      }
+      this.activeModal = 'markup';
+      this.modalOutputMessage = '';
+      this.render();
+    });
+
     document.querySelectorAll('[data-markup-fmt]').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        const fmt = ((btn as HTMLElement).dataset.markupFmt ?? 'mermaid') as 'mermaid' | 'plantuml' | 'dot';
+        const fmt = ((btn as HTMLElement).dataset.markupFmt ?? 'drawio') as
+          | 'drawio'
+          | 'mermaid'
+          | 'plantuml'
+          | 'dot';
         const ed = document.getElementById('markup-studio-editor') as HTMLTextAreaElement | null;
         if (ed) this.markupDraft = ed.value;
         this.markupFormat = fmt;
@@ -7642,17 +7748,18 @@ class VexioChromeOsApp {
     document.getElementById('btn-markup-from-canvas')?.addEventListener('click', async () => {
       const res = await this.callEngine('exportMarkup', { formatSlug: this.markupFormat });
       this.markupDraft = res.markup || '';
-      this.modalOutputMessage = `Exported active page into ${this.markupFormat.toUpperCase()} markup.`;
+      this.modalOutputMessage = `Exported active diagram into ${this.markupFormat.toUpperCase()} format.`;
       this.render();
     });
 
     document.getElementById('btn-markup-open-file')?.addEventListener('click', async () => {
-      const picked = await pickLocalBinaryFile('.mmd,.mermaid,.puml,.plantuml,.dot,.gv,.txt');
+      const picked = await pickLocalBinaryFile('.drawio,.dio,.xml,.svg,.mmd,.mermaid,.puml,.plantuml,.dot,.gv,.txt');
       if (!picked) return;
       this.markupDraft = new TextDecoder().decode(picked.bytes);
       if (picked.ext === 'puml' || picked.ext === 'plantuml') this.markupFormat = 'plantuml';
       else if (picked.ext === 'dot' || picked.ext === 'gv') this.markupFormat = 'dot';
-      else this.markupFormat = 'mermaid';
+      else if (picked.ext === 'mmd' || picked.ext === 'mermaid') this.markupFormat = 'mermaid';
+      else this.markupFormat = 'drawio';
       this.modalOutputMessage = `Loaded "${picked.name}".`;
       this.render();
     });
@@ -7660,7 +7767,14 @@ class VexioChromeOsApp {
     document.getElementById('btn-markup-save-file')?.addEventListener('click', async () => {
       const ed = document.getElementById('markup-studio-editor') as HTMLTextAreaElement | null;
       if (ed) this.markupDraft = ed.value;
-      const ext = this.markupFormat === 'plantuml' ? 'puml' : this.markupFormat === 'dot' ? 'dot' : 'mmd';
+      const ext =
+        this.markupFormat === 'drawio'
+          ? 'drawio'
+          : this.markupFormat === 'plantuml'
+            ? 'puml'
+            : this.markupFormat === 'dot'
+              ? 'dot'
+              : 'mmd';
       const bytes = new TextEncoder().encode(this.markupDraft);
       await saveLocalDiagramInPlace(null, `diagram.${ext}`, bytes);
       this.modalOutputMessage = `Saved diagram.${ext}.`;
@@ -8793,7 +8907,7 @@ class VexioChromeOsApp {
       });
       stencilAside.addEventListener('drop', (ev) => {
         const f = ev.dataTransfer?.files?.[0];
-        if (f && /\.(vssx|vssm|vss|vsdx|vstx|vstm|vsd|vst|vdx|zip|svg|png)$/i.test(f.name)) {
+        if (f && /\.(vssx|vssm|vss|vsdx|vstx|vstm|vsd|vst|vdx|drawio|dio|xml|zip|svg|png)$/i.test(f.name)) {
           ev.preventDefault();
           ev.stopPropagation();
           importVssxFile(f);
@@ -8986,13 +9100,41 @@ class VexioChromeOsApp {
         }
         const droppedFile = ev.dataTransfer?.files?.[0];
         if (droppedFile) {
-          const ext = droppedFile.name.split('.').pop()?.toLowerCase() ?? 'vsdx';
-          if (['vssx', 'vssm', 'vss', 'vst'].includes(ext)) {
+          const lowName = droppedFile.name.toLowerCase();
+          const ext = lowName.endsWith('.drawio.svg')
+            ? 'drawio.svg'
+            : lowName.endsWith('.drawio.png')
+              ? 'drawio.png'
+              : lowName.endsWith('.drawio.xml')
+                ? 'drawio.xml'
+                : (droppedFile.name.split('.').pop()?.toLowerCase() ?? 'vsdx');
+          const bytes = new Uint8Array(await droppedFile.arrayBuffer());
+          const headTxt = new TextDecoder().decode(bytes.slice(0, 1024));
+          if (['vssx', 'vssm', 'vss', 'vst'].includes(ext) || headTxt.includes('<mxlibrary')) {
             await importVssxFile(droppedFile);
             return;
           }
-          if (['vsdx', 'vstx', 'vstm', 'vsdm', 'vsd', 'vdx', 'vdw', 'dwg', 'dxf'].includes(ext)) {
-            const bytes = new Uint8Array(await droppedFile.arrayBuffer());
+          if (
+            [
+              'vsdx',
+              'vstx',
+              'vstm',
+              'vsdm',
+              'vsd',
+              'vdx',
+              'vdw',
+              'drawio',
+              'dio',
+              'xml',
+              'drawio.xml',
+              'drawio.svg',
+              'drawio.png',
+              'svg',
+              'png',
+              'dwg',
+              'dxf',
+            ].includes(ext)
+          ) {
             this.activeFileHandle = null;
             this.currentFileName = droppedFile.name;
             const res = await this.callEngine('openBytes', { bytes, ext });

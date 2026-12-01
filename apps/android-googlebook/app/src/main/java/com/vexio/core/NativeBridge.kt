@@ -2225,7 +2225,7 @@ data class WorkstationUiState(
     val inlineTextEditor: InlineCanvasEditorModel? = null,
     val smartGuidesEnabled: Boolean = true,
     val autoCheckUpdates: Boolean = true,
-    val updateStatusMessage: String = "Vexio v0.9.5-beta • Automatic update check enabled",
+    val updateStatusMessage: String = "Vexio v0.9.6-beta • Automatic update check enabled",
     val availableUpdateTag: String? = null,
     val availableUpdateUrl: String? = null,
     val showUpdateDialog: Boolean = false,
@@ -2268,8 +2268,8 @@ data class WorkstationUiState(
     ),
     val shapeSheetCells: List<ShapeSheetCellEntry> = defaultShapeSheetCells(),
     val showMarkupStudioDialog: Boolean = false,
-    val markupStudioFormat: String = "mermaid",
-    val markupStudioDraft: String = "flowchart TD\n    A([\"Start\"]) --> B{\"Approved?\"}\n    B -->|Yes| C[(\"Database\")]\n    B -.->|No| D[\"Review\"]",
+    val markupStudioFormat: String = "drawio",
+    val markupStudioDraft: String = "<mxfile host=\"app.diagrams.net\">\n  <diagram id=\"page-1\" name=\"Page-1\">\n    <mxGraphModel pageWidth=\"1100\" pageHeight=\"850\">\n      <root>\n        <mxCell id=\"0\"/>\n        <mxCell id=\"1\" parent=\"0\"/>\n        <mxCell id=\"n1\" value=\"API Gateway\" style=\"rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;\" vertex=\"1\" parent=\"1\">\n          <mxGeometry x=\"120\" y=\"140\" width=\"160\" height=\"70\" as=\"geometry\"/>\n        </mxCell>\n      </root>\n    </mxGraphModel>\n  </diagram>\n</mxfile>",
     val showSlideSnippetsDialog: Boolean = false,
     val slideSnippets: List<SlideSnippetUiItem> = emptyList(),
     val isPresentationModeActive: Boolean = false,
@@ -5418,10 +5418,23 @@ class VexioSessionViewModel(
         uri: Uri?,
         rawBytes: ByteArray
     ) {
-        val ext = displayName.substringAfterLast('.', "vsdx").lowercase(Locale.US)
+        val lowName = displayName.lowercase(Locale.US)
+        val ext = when {
+            lowName.endsWith(".drawio.svg") -> "drawio.svg"
+            lowName.endsWith(".drawio.png") -> "drawio.png"
+            lowName.endsWith(".drawio.xml") -> "drawio.xml"
+            else -> displayName.substringAfterLast('.', "vsdx").lowercase(Locale.US)
+        }
         if (ext in setOf("vssx", "vss", "vssm")) {
             importVisioStencilBytes(displayName, rawBytes)
             return
+        }
+        if (ext in setOf("xml", "drawio", "dio")) {
+            val head = rawBytes.copyOfRange(0, min(rawBytes.size, 1024)).toString(Charsets.UTF_8)
+            if (head.contains("<mxlibrary")) {
+                importVisioStencilBytes(displayName, rawBytes)
+                return
+            }
         }
 
         viewModelScope.launch(ioDispatcher) {
@@ -5949,6 +5962,7 @@ class VexioSessionViewModel(
         var created = 3
         if (NativeBridge.isNativeAvailable && docPtr != 0L) {
             created = NativeBridge.nativeImportMarkup(docPtr, pid, markup, formatSlug).coerceAtLeast(0)
+            syncPagesAndActivePageFromNative(preferFirstForeground = false)
             presentViewportOrFallback()
         }
         _uiState.update {
@@ -6270,7 +6284,7 @@ class VexioSessionViewModel(
             "org_chart" -> "1,,Alex Rivera,Chief Executive Officer,Executive\n2,1,Priya Patel,VP Engineering,Engineering\n3,1,Marcus Chen,VP Product,Product\n4,2,Elena Rostova,Principal Architect,Core"
             "rack_42u" -> "41,2,Core Spine Switch,Switch,320,12\n37,4,GPU Compute Node A,Compute,1400,48\n33,4,NVMe Storage Array,Storage,850,38\n1,2,Dual Redundant UPS,UPS,1800,62"
             "arch_room" -> "Conference Suite A,2.0,3.0,5.0,3.5"
-            "calendar" -> "2026-11,monday\n2026-11-03|Architecture Freeze\n2026-11-12|Security Audit\n2026-11-27|v0.9.5-beta Release"
+            "calendar" -> "2026-11,monday\n2026-11-03|Architecture Freeze\n2026-11-12|Security Audit\n2026-11-27|v0.9.6-beta Release"
             "pivot_diagram" -> "GROUP=Region>Service;METRIC=Cost;AGG=SUM\nRegion,Service,Cost\nEMEA,Compute,42000\nEMEA,Storage,18000\nAmericas,Compute,64000\nAmericas,AI_GPU,51000\nAPAC,Compute,29000"
             "mind_map" -> "# Vexio 1.0 Launch\n## Core Engine\n### Associative Dimensions\n### Wall Auto-Healing\n## Native Apps\n### Windows WinUI 3\n### macOS Liquid Glass\n### Android Vulkan\n### ChromeOS Offline PWA"
             "mind_map_radial" -> "# Product Strategy\n## Enterprise CAD\n### DWG R2024\n### Scale Locking\n## Process Intelligence\n### Lean VSM\n### Fault Tree MOCUS"
@@ -7011,7 +7025,7 @@ class VexioSessionViewModel(
     }
 
     // -------------------------------------------------------------------------
-    // Milestone 4 (`v0.9.5-beta`): Associative Architectural Dimensions,
+    // Milestone 4 (`v0.9.6-beta`): Associative Architectural Dimensions,
     // Wall Miter/T-Join Auto-Healing, Door/Window Openings, Mind Map Topics & VSM/FTA
     // -------------------------------------------------------------------------
     @Synchronized
@@ -7441,7 +7455,7 @@ class VexioSessionViewModel(
         for (f in files) {
             if (!f.isFile || f.length() <= 0L) continue
             val ext = f.extension.lowercase(Locale.US)
-            if (ext !in setOf("vssx", "vssm", "vss", "vsdx", "vstx", "vstm", "vsd", "vst", "vdx", "zip", "svg", "png")) {
+            if (ext !in setOf("vssx", "vssm", "vss", "vsdx", "vstx", "vstm", "vsd", "vst", "vdx", "drawio", "dio", "xml", "zip", "svg", "png")) {
                 continue
             }
             runCatching {
@@ -7506,7 +7520,7 @@ class VexioSessionViewModel(
                     instanceFollowRedirects = true
                     connectTimeout = 20_000
                     readTimeout = 45_000
-                    setRequestProperty("User-Agent", "Vexio-Android-Workstation/0.9.5-beta")
+                    setRequestProperty("User-Agent", "Vexio-Android-Workstation/0.9.6-beta")
                 }
                 try {
                     val code = conn.responseCode
@@ -8468,7 +8482,7 @@ class VexioSessionViewModel(
             }
         }
         viewModelScope.launch(ioDispatcher) {
-            val currentVersion = "0.9.5-beta"
+            val currentVersion = "0.9.6-beta"
             var latestTag: String? = null
             var downloadUrl = "https://github.com/petrosvassiliou/vexio/releases"
             var ok = false
@@ -8479,7 +8493,7 @@ class VexioSessionViewModel(
                     requestMethod = "GET"
                     connectTimeout = 4500
                     readTimeout = 4500
-                    setRequestProperty("User-Agent", "Vexio-Android-Googlebook/0.9.5-beta")
+                    setRequestProperty("User-Agent", "Vexio-Android-Googlebook/0.9.6-beta")
                     setRequestProperty("Accept", "application/vnd.github+json")
                 }
                 if (conn.responseCode in 200..299) {

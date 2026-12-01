@@ -80,6 +80,9 @@ FileExtensions:
   - vdw
   - dwg
   - dxf
+  - drawio
+  - dio
+  - xml
   - mmd
   - puml
   - dot

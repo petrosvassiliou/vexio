@@ -39,6 +39,7 @@ enum VexioOfflineQuickLookRenderer {
     static let supportedExtensions: Set<String> = [
         "vsdx", "vsdm", "vssx", "vstx", "vssm", "vstm",
         "vsd", "vss", "vst", "vdx", "dwg", "dxf",
+        "drawio", "dio", "xml",
     ]
 
     static func canonicalExtension(for fileURL: URL) throws -> String {

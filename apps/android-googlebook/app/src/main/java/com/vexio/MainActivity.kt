@@ -397,6 +397,7 @@ class MainActivity : ComponentActivity() {
         val fileSuffix = when (clean) {
             "powerautomate" -> "flow.json"
             "powerbi" -> "pbi.json"
+            "drawio.xml" -> "xml"
             else -> clean
         }
         val stem = sessionViewModel.uiState.value.documentTitle.substringBeforeLast('.')

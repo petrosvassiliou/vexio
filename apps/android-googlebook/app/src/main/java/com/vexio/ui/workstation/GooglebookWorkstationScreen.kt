@@ -291,6 +291,7 @@ const val VEXIO_MASTER_CLIP_MIME = "application/vnd.vexio.master+json"
 
 private val SUPPORTED_DIAGRAM_EXTENSIONS = setOf(
     "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "vsd", "vss", "vst", "vdx", "vdw", "dwg", "dxf",
+    "drawio", "dio", "xml", "svg", "png",
     "xlsx", "csv", "tsv", "sqlite", "db", "sqlite3", "json"
 )
 
@@ -1235,18 +1236,26 @@ fun GooglebookWorkstationScreen(
             )
         }
 
-        // Diagram-as-Code Studio Dialog (Mermaid / PlantUML / Graphviz DOT)
+        // Edit Diagram XML & Diagram-as-Code Studio Dialog (draw.io / Mermaid / PlantUML / Graphviz DOT)
         if (uiState.showMarkupStudioDialog) {
             AlertDialog(
                 onDismissRequest = { viewModel.setMarkupStudioDialogVisible(false) },
-                title = { Text("Diagram-as-Code — Mermaid · PlantUML · DOT") },
+                title = { Text("Edit Diagram XML & Markup — draw.io · Mermaid · UML · DOT") },
                 text = {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("mermaid" to "Mermaid (.mmd)", "plantuml" to "PlantUML (.puml)", "dot" to "DOT (.dot)").forEach { (slug, label) ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.horizontalScroll(rememberScrollState())
+                        ) {
+                            listOf(
+                                "drawio" to "draw.io XML (.drawio / .xml)",
+                                "mermaid" to "Mermaid (.mmd)",
+                                "plantuml" to "PlantUML (.puml)",
+                                "dot" to "DOT (.dot)"
+                            ).forEach { (slug, label) ->
                                 FilterChip(
                                     selected = uiState.markupStudioFormat == slug,
                                     onClick = { viewModel.setMarkupStudioFormat(slug) },
@@ -1265,7 +1274,7 @@ fun GooglebookWorkstationScreen(
                 },
                 confirmButton = {
                     FilledTonalButton(onClick = { viewModel.importDiagramMarkup() }) {
-                        Text("Build Visio Shapes")
+                        Text("Import & Build Diagram")
                     }
                 },
                 dismissButton = {
@@ -3006,6 +3015,21 @@ private fun ClassicVisioM3Ribbon(
                             ) {
                                 Column {
                                     DropdownMenuItem(
+                                        text = { Text("draw.io Diagram (.drawio)", fontSize = 12.sp) },
+                                        leadingIcon = { Icon(Icons.Default.Code, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                        onClick = { fileMenuOpen = false; onExportFormat("drawio") }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("draw.io XML (.xml)", fontSize = 12.sp) },
+                                        leadingIcon = { Icon(Icons.Default.Code, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                        onClick = { fileMenuOpen = false; onExportFormat("drawio.xml") }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("draw.io Editable SVG (.drawio.svg)", fontSize = 12.sp) },
+                                        leadingIcon = { Icon(Icons.Default.Polyline, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                        onClick = { fileMenuOpen = false; onExportFormat("drawio.svg") }
+                                    )
+                                    DropdownMenuItem(
                                         text = { Text(VexioI18n.exportPdfItem(lang), fontSize = 12.sp) },
                                         leadingIcon = { Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp)) },
                                         onClick = { fileMenuOpen = false; onExportFormat("pdf") }
@@ -4353,7 +4377,7 @@ private fun ClassicVisioM3Ribbon(
                             RibbonCommandGroup(title = VexioI18n.codeMacrosGroupTitle(lang), showDividerAfter = false) {
                                 RibbonCommandBtn(
                                     icon = Icons.Default.Code,
-                                    label = "Mermaid / UML",
+                                    label = "draw.io / XML",
                                     selected = uiState.showMarkupStudioDialog,
                                     onClick = { viewModel.setMarkupStudioDialogVisible(true) }
                                 )
